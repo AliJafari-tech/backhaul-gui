@@ -154,7 +154,7 @@ Root is not required just to open the menu. Tunnel creation and other system-wid
 - [ ] Direct tunnel implementation and non-Backhaul reverse tunnel engines
 - [x] Tunnel listing, role/status display, logs, and service start/stop/restart/enable/disable
 - [x] Numbered, in-terminal config editing with validation, backup, and rollback on failed restart
-- [x] Explicitly confirmed tunnel deletion with config/unit backups
+- [x] Explicitly confirmed tunnel deletion with config, unit and server-side client bundle backups
 - [x] Safe shared-binary replacement with previous-binary backup and version-metadata rollback
 - [x] User-facing manual rollback from the previous-binary backup
 - [x] Versioned Linux release build directory and GitHub tag release workflow

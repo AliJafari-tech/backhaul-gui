@@ -242,7 +242,7 @@ Implemented operations:
 - Enable/disable a tunnel at boot.
 - View logs for one tunnel.
 - Edit Backhaul settings through a numbered terminal menu generated from the selected TOML, validate its TOML/schema essentials, create a private backup, atomically save, and restart an active service. Mask the shared token and include the server's optional forwarded ports. Restore the old config if restart fails.
-- Delete a tunnel after typing its exact name. Keep config/unit backups under `/opt/jafar-tunnel/data/tunnels/<name>/backups/`, stop and disable only its service, remove its managed config and unit, then reload systemd.
+- Delete a tunnel after typing its exact name. Keep config, unit and server-side client bundle backups under `/opt/jafar-tunnel/data/tunnels/<name>/backups/`, stop and disable only its service, remove its managed config and unit, then reload systemd.
 
 Deleting a tunnel must never remove the shared Jafar Tunnel core binary. All operations must be scoped to the selected tunnel.
 
@@ -332,7 +332,7 @@ Implemented in this repository:
 - Quick Install fetches and verifies the latest release executable or archive, then installs the manager to `/usr/local/bin/jafar-tunnel` without replacing the Backhaul core at `/opt/jafar-tunnel/bin/jafar-tunnel`.
 - Manage Tunnels discovers valid managed TOML files, shows role and systemd load/active/enabled states, and supports start/stop/restart/enable/disable plus the latest 50 journal entries.
 - Manage Tunnels provides a root-only numbered settings editor using the fields already present in each Backhaul TOML, plus optional server forwarding ports. It masks the shared token, keeps unknown fields, validates before saving, backs up before atomic replacement, restarts active services, and restores the old config if restart fails. It does not launch an external editor.
-- Manage Tunnels requires typing the exact tunnel name to delete; it backs up config and managed unit under `/opt/jafar-tunnel/data/tunnels/<name>/backups/`, disables/stops the selected unit, removes only its config/unit, and reloads systemd.
+- Manage Tunnels requires typing the exact tunnel name to delete; it backs up config and managed unit under `/opt/jafar-tunnel/data/tunnels/<name>/backups/`, disables/stops the selected unit, removes only the selected config and unit, reloads systemd and retires the archived server-side bundle. Creation, editing and deletion use the same directory lock. Failed creation removes only files successfully created by that attempt.
 
 Not yet implemented:
 - Direct tunnel implementation and non-Backhaul reverse tunnel engines.

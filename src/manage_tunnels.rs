@@ -500,7 +500,8 @@ fn update_config_field(table: &mut toml::Table, key: &str) -> Result<bool> {
 
 fn delete_tunnel(tunnel: &Tunnel) -> Result<()> {
     require_root()?;
-    println!("This archives the config and unit before removing them from active use.");
+    println!("This archives the config, unit and any matching server-side client bundle.");
+    let original = fs::read(&tunnel.config_path)?;
     let Some(confirmation) =
         ui::prompt_line(&format!("Type '{}' to confirm deletion: ", tunnel.name))?
     else {
@@ -511,6 +512,17 @@ fn delete_tunnel(tunnel: &Tunnel) -> Result<()> {
         return Ok(());
     }
 
+    let _lock = system::DirectoryLock::acquire(
+        tunnel
+            .config_path
+            .parent()
+            .context("Missing config directory")?,
+    )?;
+    if !tunnel.config_path.symlink_metadata()?.is_file()
+        || fs::read(&tunnel.config_path)? != original
+    {
+        bail!("Tunnel changed since review. Open it again.");
+    }
     let unit_path = Path::new(crate::config::SYSTEMD_DIR).join(&tunnel.service_name);
     let unit_metadata = match fs::symlink_metadata(&unit_path) {
         Ok(metadata) if metadata.file_type().is_file() => Some(metadata),
@@ -536,6 +548,12 @@ fn delete_tunnel(tunnel: &Tunnel) -> Result<()> {
     } else {
         None
     };
+    let bundle =
+        Path::new(crate::config::BUNDLE_DIR).join(format!("{}-client.tar.gz", tunnel.name));
+    let archive_bundle = tunnel.role == tunnels::TunnelRole::Server && bundle.try_exists()?;
+    if archive_bundle {
+        backup_file(tunnel, &bundle, "client.tar.gz", 0o600)?;
+    }
     let original_state = status.ok();
 
     if unit_metadata.is_some() {
@@ -580,6 +598,14 @@ fn delete_tunnel(tunnel: &Tunnel) -> Result<()> {
         }
     }
 
+    if archive_bundle {
+        if let Err(error) = fs::remove_file(&bundle) {
+            ui::warning(&format!(
+                "Bundle backed up but could not remove {}: {error}",
+                bundle.display()
+            ));
+        }
+    }
     ui::success(&format!(
         "Tunnel {} was removed from active management.",
         tunnel.name

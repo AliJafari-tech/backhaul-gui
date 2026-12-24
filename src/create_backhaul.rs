@@ -282,44 +282,28 @@ fn run_with_import(
         .context("Could not create the tunnel config directory")?;
     std::fs::create_dir_all(config::SYSTEMD_DIR)
         .context("Could not access the systemd unit directory")?;
-    if let Some(client_config) = client_config.as_deref() {
-        if let Err(error) =
-            create_client_bundle(&name, client_config, Path::new(config::BUNDLE_DIR))
-        {
-            ui::error(&format!(
-                "Could not create the Kharej client bundle: {error:#}"
-            ));
-            ui::wait_for_enter()?;
-            return Ok(());
-        }
-    }
-    if let Err(error) = write_new(&config_path, toml.as_bytes(), 0o600) {
-        let _ = std::fs::remove_file(&bundle_path);
-        return Err(error);
-    }
-    let unit =
-        match systemd::unit_contents(&name, config_path.to_str().context("Invalid config path")?) {
-            Ok(unit) => unit,
-            Err(error) => {
-                let _ = std::fs::remove_file(&config_path);
-                let _ = std::fs::remove_file(&bundle_path);
-                return Err(error);
-            }
-        };
-    if let Err(error) = write_new(&unit_path, unit.as_bytes(), 0o644) {
-        let _ = std::fs::remove_file(&config_path);
-        let _ = std::fs::remove_file(&bundle_path);
-        ui::error(&format!("Could not install the service unit: {error:#}"));
-        ui::wait_for_enter()?;
-        return Ok(());
-    }
-    if let Err(error) = systemd::enable_and_start(&unit_name) {
-        systemd::disable_and_stop(&unit_name);
-        let _ = std::fs::remove_file(&unit_path);
-        let _ = std::fs::remove_file(&config_path);
-        let _ = std::fs::remove_file(&bundle_path);
-        ui::error(&format!("Could not activate the tunnel service: {error:#}"));
-        ui::info("The newly created service, config, and unit were rolled back.");
+    let unit = systemd::unit_contents(&name, config_path.to_str().context("Invalid config path")?)?;
+    let result = install_tunnel(
+        &config_path,
+        &toml,
+        &unit_path,
+        &unit,
+        || {
+            client_config
+                .as_deref()
+                .map(|contents| {
+                    create_client_bundle(&name, contents, Path::new(config::BUNDLE_DIR))
+                })
+                .transpose()
+        },
+        |step| match step {
+            InstallStep::Activate => systemd::enable_and_start(&unit_name),
+            InstallStep::Deactivate => systemd::disable_and_stop_checked(&unit_name),
+            InstallStep::Reload => systemd::reload(),
+        },
+    );
+    if let Err(error) = result {
+        ui::error(&format!("Could not install tunnel: {error:#}"));
         ui::wait_for_enter()?;
         return Ok(());
     }
@@ -329,9 +313,7 @@ fn run_with_import(
     ui::info(&format!("Config: {}", config_path.display()));
     if client_config.is_some() {
         ui::success(&format!("Kharej client bundle: {}", bundle_path.display()));
-        ui::info(
-            "On Kharej choose Create Kharej, select the same transport, then paste the setup link.",
-        );
+        ui::info("Choose Create Kharej and paste the setup link to import these settings.");
     }
     if let Some(link) = &import_link {
         ui::draw_section("SETUP KHAREJ IMPORT LINK — SELECT AND COPY");
@@ -342,6 +324,64 @@ fn run_with_import(
         ui::warning("This link contains the shared token. Keep it private.");
     }
     ui::wait_for_enter()?;
+    Ok(())
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum InstallStep {
+    Activate,
+    Deactivate,
+    Reload,
+}
+
+/// Track only files successfully created by this invocation. In particular,
+/// a client install never owns an existing server bundle with the same name.
+fn install_tunnel(
+    config_path: &Path,
+    config_text: &str,
+    unit_path: &Path,
+    unit_text: &str,
+    bundle: impl FnOnce() -> Result<Option<std::path::PathBuf>>,
+    mut service: impl FnMut(InstallStep) -> Result<()>,
+) -> Result<()> {
+    let _lock =
+        system::DirectoryLock::acquire(config_path.parent().context("Missing config directory")?)?;
+    crate::tunnels::validate_config(config_text)?;
+    let mut created = Vec::new();
+    if let Some(path) = bundle()? {
+        created.push(path);
+    }
+    let mut activation_attempted = false;
+    let result = (|| -> Result<()> {
+        write_new(config_path, config_text.as_bytes(), 0o600)?;
+        created.push(config_path.to_owned());
+        write_new(unit_path, unit_text.as_bytes(), 0o644)?;
+        created.push(unit_path.to_owned());
+        activation_attempted = true;
+        service(InstallStep::Activate)
+    })();
+    if let Err(error) = result {
+        let mut failures = Vec::new();
+        if activation_attempted {
+            if let Err(e) = service(InstallStep::Deactivate) {
+                failures.push(format!("disable service: {e:#}"));
+            }
+        }
+        for file in created.iter().rev() {
+            if let Err(e) = fs::remove_file(file) {
+                failures.push(format!("remove {}: {e}", file.display()));
+            }
+        }
+        if activation_attempted {
+            if let Err(e) = service(InstallStep::Reload) {
+                failures.push(format!("reload systemd: {e:#}"));
+            }
+        }
+        if !failures.is_empty() {
+            anyhow::bail!("{error:#}. Cleanup incomplete: {}", failures.join(", "));
+        }
+        return Err(error).context("New files rolled back");
+    }
     Ok(())
 }
 
@@ -1250,5 +1290,79 @@ mod tests {
         assert!(!super::proc_table_uses_port(tcp_connection, 3870, false));
         assert!(super::proc_table_uses_port(udp, 3870, true));
         assert_eq!(super::address_port("[::]:3870"), Some(3870));
+    }
+}
+
+#[cfg(test)]
+mod install_tests {
+    use super::*;
+    const CLIENT: &str = "[client]\nremote_addr='host:123'\ntransport='tcp'";
+    const SERVER: &str = "[server]\nbind_addr=':123'\ntransport='tcp'";
+
+    #[test]
+    fn client_conflict_keeps_existing_unit_and_bundle() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let config = dir.path().join("edge.toml");
+        let unit = dir.path().join("jafar-tunnel-edge.service");
+        let bundle = dir.path().join("edge-client.tar.gz");
+        fs::write(&unit, "existing")?;
+        fs::write(&bundle, "private")?;
+        assert!(install_tunnel(
+            &config,
+            CLIENT,
+            &unit,
+            "new",
+            || Ok(None),
+            |_| panic!("unexpected systemctl")
+        )
+        .is_err());
+        assert_eq!(fs::read_to_string(unit)?, "existing");
+        assert_eq!(fs::read_to_string(bundle)?, "private");
+        assert!(!config.exists());
+        Ok(())
+    }
+
+    #[test]
+    fn failed_activation_reloads_only_after_removing_created_files() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let config = dir.path().join("edge.toml");
+        let unit = dir.path().join("jafar-tunnel-edge.service");
+        let bundle = dir.path().join("edge-client.tar.gz");
+        let mut steps = Vec::new();
+        let result = install_tunnel(
+            &config,
+            SERVER,
+            &unit,
+            "new",
+            || {
+                fs::write(&bundle, "private")?;
+                Ok(Some(bundle.clone()))
+            },
+            |step| {
+                match step {
+                    InstallStep::Activate => {
+                        assert!(config.exists() && unit.exists() && bundle.exists());
+                        steps.push(step);
+                        anyhow::bail!("mock activation failed");
+                    }
+                    InstallStep::Deactivate => assert!(unit.exists()),
+                    InstallStep::Reload => {
+                        assert!(!unit.exists() && !config.exists() && !bundle.exists())
+                    }
+                }
+                steps.push(step);
+                Ok(())
+            },
+        );
+        assert!(result.is_err());
+        assert_eq!(
+            steps,
+            [
+                InstallStep::Activate,
+                InstallStep::Deactivate,
+                InstallStep::Reload
+            ]
+        );
+        Ok(())
     }
 }

@@ -60,11 +60,6 @@ pub fn enable_and_start(unit: &str) -> Result<()> {
     run_systemctl(&["is-active", "--quiet", unit])
 }
 
-pub fn disable_and_stop(unit: &str) {
-    let _ = run_systemctl(&["disable", "--now", unit]);
-    let _ = run_systemctl(&["daemon-reload"]);
-}
-
 pub fn disable_and_stop_checked(unit: &str) -> Result<()> {
     run_systemctl(&["disable", "--now", unit])
 }
