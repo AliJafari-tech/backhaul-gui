@@ -29,6 +29,10 @@ Doctor checks local service state, the shared executable, basic config structure
 
 Under **Manage Tunnels → Backups**, snapshots are listed newest first. The CLI accepts the numeric backup ID. Restore requires confirmation, saves the current file, restarts only a previously active service and restores the original file if restart fails.
 
+### Address selection
+
+`jafar-tunnel addresses --json` reads local candidates with iproute2. The Iran wizard and `addresses --public` query ipify with icanhazip as fallback. Set `JFR_NO_PUBLIC_IP=1` to skip external IP discovery. Private addresses are labeled. Check NAT and port forwarding when the detected IP differs from the local interfaces. Manual input remains available without iproute2 or curl.
+
 ## Main menu
 
 1. Create Iran

@@ -5,10 +5,9 @@ use serde::{Deserialize, Serialize};
 use std::{
     fs::{self, File},
     io::{Read, Write},
-    net::{IpAddr, Ipv4Addr},
+    net::IpAddr,
     os::unix::fs::PermissionsExt,
     path::Path,
-    process::Command,
 };
 use tar::{Builder as TarBuilder, Header as TarHeader};
 use tempfile::NamedTempFile;
@@ -27,7 +26,7 @@ struct ImportLink {
 }
 
 use crate::{
-    config, system, systemd,
+    addresses, config, system, systemd,
     tunnel_menu::{BackhaulTransport, TunnelSide},
     ui,
 };
@@ -116,7 +115,7 @@ fn run_with_import(
         address
     };
     let public_host = if role == "server" {
-        let Some(host) = prompt_public_host()? else {
+        let Some(host) = prompt_public_host(&address)? else {
             return Ok(());
         };
         Some(host)
@@ -366,11 +365,22 @@ fn prompt_address(role: &str, transport: &str) -> Result<Option<String>> {
         "Wildcard [::]; detect Iran public IPv4 for Kharej",
     );
     ui::menu_item(2, "Specific address", "bind to one IP or hostname");
-    let Some(choice) = ui::prompt_choice(2)? else {
+    let local = addresses::local().unwrap_or_default();
+    for (index, ip) in local.iter().enumerate() {
+        let label = if addresses::private(*ip) {
+            "private address, may need NAT"
+        } else {
+            "local interface"
+        };
+        ui::menu_item(index + 3, &ip.to_string(), label);
+    }
+    let Some(choice) = ui::prompt_choice(local.len() + 2)? else {
         return Ok(None);
     };
     let host = if choice == 1 {
         "::".to_owned()
+    } else if choice >= 3 {
+        local[choice - 3].to_string()
     } else {
         let Some(host) = prompt_required("Listen host or IP address: ")? else {
             return Ok(None);
@@ -444,14 +454,41 @@ fn prompt_address(role: &str, transport: &str) -> Result<Option<String>> {
     }
 }
 
-fn prompt_public_host() -> Result<Option<String>> {
-    let detected_ipv4 = detect_public_ipv4();
+fn prompt_public_host(bind: &str) -> Result<Option<String>> {
+    let detected_ipv4 = addresses::public_ipv4();
+    let local = addresses::local().unwrap_or_default();
+    let bind_ip = bind
+        .parse::<std::net::SocketAddr>()
+        .ok()
+        .map(|addr| addr.ip())
+        .filter(|ip| !ip.is_unspecified());
     if let Some(address) = detected_ipv4 {
         ui::info(&format!("Detected Iran public IPv4: {address}"));
+        if !local.is_empty() && !local.contains(&IpAddr::V4(address)) {
+            ui::warning("Public IPv4 differs from local interfaces. If behind NAT, forward the listen port to this server.");
+        }
+        if bind_ip.is_some_and(|ip| ip != IpAddr::V4(address)) {
+            ui::warning("Listener and detected IPv4 differ. Verify the address Kharej can reach.");
+        }
     } else {
         ui::warning("Could not detect a public IPv4 automatically; enter an address manually.");
     }
 
+    let choices: Vec<_> = local
+        .into_iter()
+        .filter(|ip| Some(*ip) != detected_ipv4.map(IpAddr::V4))
+        .collect();
+    for (index, ip) in choices.iter().enumerate() {
+        let note = if addresses::private(*ip) {
+            "private, requires a route from Kharej"
+        } else {
+            "interface address"
+        };
+        ui::menu_item(index + 1, &ip.to_string(), note);
+    }
+    if !choices.is_empty() {
+        ui::info("Type a number to select an interface, or enter an address manually.");
+    }
     loop {
         let prompt = match detected_ipv4 {
             Some(address) => {
@@ -464,6 +501,13 @@ fn prompt_public_host() -> Result<Option<String>> {
         let Some(input) = ui::prompt_line(&prompt)? else {
             return Ok(None);
         };
+        if let Ok(index) = input.parse::<usize>() {
+            if let Some(ip) = index.checked_sub(1).and_then(|i| choices.get(i)) {
+                return Ok(Some(ip.to_string()));
+            }
+            ui::error("Choose a listed address number or enter a host.");
+            continue;
+        }
         let host = if input.is_empty() {
             if let Some(address) = detected_ipv4 {
                 return Ok(Some(address.to_string()));
@@ -483,29 +527,6 @@ fn prompt_public_host() -> Result<Option<String>> {
         }
         ui::error("Enter a valid IPv4 address, IPv6 address, or domain name.");
     }
-}
-
-fn detect_public_ipv4() -> Option<Ipv4Addr> {
-    let output = Command::new("curl")
-        .args([
-            "--ipv4",
-            "--fail",
-            "--silent",
-            "--show-error",
-            "--max-time",
-            "5",
-            "https://api.ipify.org",
-        ])
-        .output()
-        .ok()?;
-    if !output.status.success() {
-        return None;
-    }
-    parse_public_ipv4(std::str::from_utf8(&output.stdout).ok()?)
-}
-
-fn parse_public_ipv4(value: &str) -> Option<Ipv4Addr> {
-    value.trim().parse().ok()
 }
 
 fn prompt_import_link() -> Result<Option<ImportLink>> {
@@ -1010,8 +1031,8 @@ fn write_new(path: &Path, contents: &[u8], mode: u32) -> Result<()> {
 mod tests {
     use super::{
         compact_import_link, create_client_bundle, decode_import_link, encode_import_link,
-        first_available_port, host_port, normalize_host_port, parse_public_ipv4, quote,
-        render_config, transport_from_name, valid_port_rule, BackhaulTransport, ImportLink, Preset,
+        first_available_port, host_port, normalize_host_port, quote, render_config,
+        transport_from_name, valid_port_rule, BackhaulTransport, ImportLink, Preset,
     };
     use flate2::read::GzDecoder;
     use std::{
@@ -1072,16 +1093,6 @@ mod tests {
 
         let no_port = first_available_port(u16::MAX, |_| Ok(true)).unwrap();
         assert_eq!(no_port, None);
-    }
-
-    #[test]
-    fn parses_only_a_public_ipv4_response() {
-        assert_eq!(
-            parse_public_ipv4(" 203.0.113.10\n"),
-            Some("203.0.113.10".parse().unwrap())
-        );
-        assert_eq!(parse_public_ipv4("2001:db8::1"), None);
-        assert_eq!(parse_public_ipv4("address: 203.0.113.10"), None);
     }
 
     #[test]

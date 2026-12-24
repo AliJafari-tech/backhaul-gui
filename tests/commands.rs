@@ -51,3 +51,48 @@ fn validates_without_touching_input_or_requiring_systemd() {
     assert!(!String::from_utf8_lossy(&output.stdout).contains("secret"));
     assert_eq!(fs::read_to_string(path).unwrap(), data);
 }
+
+#[test]
+fn address_discovery_is_local_by_default_and_can_disable_external_queries() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempfile::tempdir().unwrap();
+    let marker = dir.path().join("queried");
+    for (name, script) in [
+        (
+            "ip",
+            r#"echo '[{"ifname":"enp4s0","flags":["UP"],"addr_info":[{"local":"10.0.0.2","scope":"global"}]}]'"#,
+        ),
+        (
+            "curl",
+            r#"echo queried > "$MARKER"
+echo 8.8.8.8"#,
+        ),
+    ] {
+        let path = dir.path().join(name);
+        fs::write(&path, format!("#!/bin/sh\n{script}\n")).unwrap();
+        fs::set_permissions(path, fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    for (public, disabled) in [(false, false), (true, true), (true, false)] {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_jafar-tunnel"));
+        command
+            .env("PATH", dir.path())
+            .env("MARKER", &marker)
+            .env_remove("JFR_NO_PUBLIC_IP")
+            .arg("addresses");
+        if disabled {
+            command.env("JFR_NO_PUBLIC_IP", "1");
+        }
+        if public {
+            command.arg("--public");
+        }
+        let result = command.arg("--json").output().unwrap();
+        assert!(result.status.success());
+        let data: serde_json::Value = serde_json::from_slice(&result.stdout).unwrap();
+        assert_eq!(data["local"][0], "10.0.0.2");
+        assert_eq!(marker.exists(), public && !disabled);
+        assert_eq!(
+            data["public_ipv4"].as_str(),
+            (public && !disabled).then_some("8.8.8.8")
+        );
+    }
+}

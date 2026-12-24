@@ -10,6 +10,7 @@ const HELP: &str = "Jafar Tunnel  |  Backhaul manager
 
 Usage: jafar-tunnel [COMMAND]
   (no arguments)                 Open the interactive menu
+  addresses [--public] [--json]  List local IPs, optionally query public IPv4
   list [--json]                  List managed tunnels
   status [NAME] [--json]         Show systemd state, memory and restarts
   doctor [NAME] [--json]         Check core, settings, permissions and services
@@ -51,6 +52,10 @@ pub fn run(args: &[&str]) -> Result<bool> {
         [] => crate::app::App::new().run()?,
         ["--help" | "-h" | "help"] => println!("{HELP}"),
         ["--version" | "-V"] => println!("jafar-tunnel {}", env!("CARGO_PKG_VERSION")),
+        ["addresses"] => crate::addresses::display(false, false)?,
+        ["addresses", "--json"] => crate::addresses::display(false, true)?,
+        ["addresses", "--public"] => crate::addresses::display(true, false)?,
+        ["addresses", "--public", "--json"] => crate::addresses::display(true, true)?,
         ["validate", file] => {
             let summary =
                 tunnels::validate_config(&fs::read_to_string(file).context("Cannot read config")?)?;
