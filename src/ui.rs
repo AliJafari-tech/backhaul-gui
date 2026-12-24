@@ -11,6 +11,19 @@ const YELLOW: &str = "\x1b[33m";
 const RESET: &str = "\x1b[0m";
 const RULE_WIDTH: usize = 64;
 
+fn terminal_width() -> usize {
+    std::env::var("COLUMNS")
+        .ok()
+        .and_then(|value| value.parse::<usize>().ok())
+        .filter(|width| *width >= 24)
+        .unwrap_or(RULE_WIDTH)
+        .min(120)
+}
+
+pub fn bounded_content_width() -> usize {
+    terminal_width().saturating_sub(4).max(20)
+}
+
 fn terminal_enabled() -> bool {
     io::stdout().is_terminal()
 }
@@ -95,6 +108,29 @@ pub fn draw_section(title: &str) {
     println!();
 }
 
+pub fn draw_bounded_text(text: &str) {
+    let width = terminal_width();
+    let content_width = bounded_content_width();
+    println!(
+        "{}",
+        paint(&format!("┌{}┐", "─".repeat(width.saturating_sub(2))), GRAY)
+    );
+    for chunk in text.as_bytes().chunks(content_width) {
+        let line = std::str::from_utf8(chunk).unwrap_or_default();
+        println!(
+            "{} {}{} {}",
+            paint("│", GRAY),
+            line,
+            " ".repeat(content_width - line.len()),
+            paint("│", GRAY)
+        );
+    }
+    println!(
+        "{}",
+        paint(&format!("└{}┘", "─".repeat(width.saturating_sub(2))), GRAY)
+    );
+}
+
 pub fn draw_info_row(label: &str, value: &str) {
     println!(
         "    {} {}",
@@ -125,6 +161,7 @@ pub fn draw_update_menu(
     draw_section("UPDATE");
     menu_item(1, "Update now", "install the latest GitHub release");
     menu_item(2, "Change repository", "use another GitHub repository");
+    menu_item(3, "Roll back core", "restore the previous local core");
     println!();
     draw_rule();
     println!();
@@ -158,7 +195,7 @@ pub fn prompt_choice(max: usize) -> Result<Option<usize>> {
 
 pub fn prompt_choice_with_back(max: usize) -> Result<Option<usize>> {
     loop {
-        let Some(input) = prompt_line(&format!("Enter your choice (0 to go back) [0]: "))? else {
+        let Some(input) = prompt_line("Enter your choice (0 to go back) [0]: ")? else {
             return Ok(None);
         };
 

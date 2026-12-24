@@ -52,7 +52,7 @@ The behavior, prompts, and TOML fields for Create Iran and Create Kharej must be
 
 **Exactly one tunnel core executable is shared by every tunnel.**
 
-The Jafar Tunnel manager and installed shared core executable are named `jafar-tunnel`. The repository slug remains stable. Existing `/opt/backhaul-manager` installations are migrated, with confirmation, to `/opt/jafar-tunnel`; active services briefly stop and restart, and their enabled/active states are restored.
+The Jafar Tunnel manager is installed at `/usr/local/bin/jafar-tunnel`; the separate shared Backhaul core is installed at `/opt/jafar-tunnel/bin/jafar-tunnel`. The same basename refers to different executables at these two paths. Existing `/opt/backhaul-manager` core installations are migrated, with confirmation, to `/opt/jafar-tunnel`; active services briefly stop and restart, and their enabled/active states are restored.
 
 Suggested managed layout:
 
@@ -115,10 +115,10 @@ Use absolute paths. Validate tunnel names before deriving paths/unit names. Neve
 
 ## 6. Tunnel creation hierarchy
 
-Both Create Iran and Create Kharej use the same staged navigation model:
+Create Iran follows the staged navigation model below. Create Kharej first opens its setup-link prompt; a pasted link starts the matching Backhaul setup directly, while blank Enter continues to the manual navigation flow.
 
 ```text
-Create Iran / Create Kharej
+Create Iran / Create Kharej (manual)
 └── Tunnel mode
     ├── Direct (in development)
     └── Reverse
@@ -134,13 +134,18 @@ Create Iran / Create Kharej
             │   └── xgre, xgre-ip, 6to4, ipip, gre
             └── UDP-Crypt
                 └── wg-stealth, rudp-fec
+
+Create Kharej (main menu)
+└── Setup Kharej
+    ├── Paste jfr-tunnel:// link → use its transport and client settings
+    └── Enter → manual tunnel mode / layer / transport menus
 ```
 
 Direct mode and non-Backhaul reverse families are shown as in development; selecting them must not create files or services. Layer 4 leads to a Backhaul configuration wizard for `tcp`, `tcpmux`, `ws`, `wss`, `wsmux`, `wssmux`, and `udp`, aligned with the current v0.7.2 schema: Iran maps to `[server]`, Kharej to `[client]`. The wizard asks for the role-specific address, shared token (empty input generates one), optional server forwarding rules, and existing server TLS certificate/key paths for WSS/WSSMUX. Four performance presets set documented transport-specific fields and leave other values at upstream defaults.
 
 For Create Iran, ask for the public IPv4, IPv6, or domain Kharej can reach. Normalize IPv6 with brackets in `remote_addr`. Generate a versioned `jfr-tunnel://` link carrying the Kharej name, endpoint, transport, preset, and shared token; print it for copy/paste after confirmation and treat it as a secret. Also create the private offline archive at `/opt/jafar-tunnel/bundles/<name>-client.tar.gz` with the matching `[client]` TOML and installer. Start and verify the Iran service; only then report the link and archive path. Remove the archive if server config or service creation/activation fails. Never overwrite an existing config, unit, or archive. Creation requires root and the shared Jafar Tunnel core binary. The schema version follows the updater's default release; recheck upstream if that changes.
 
-The Backhaul wizard offers a wildcard bind (`[::]`) or a specific server bind address. For Iran creation, Enter accepts the first free listen-port suggestion starting at 31460 and the public-IP prompt defaults to the detected IPv4; users may enter an IPv6 or domain instead. The public peer address is a host without a port. It rejects ports already used by a local listener or another managed server tunnel, then asks again. Client addresses accept IPv4, IPv6, or hostnames. An empty shared-token input generates 256 random bits from the OS. Iran emits a versioned `jfr-tunnel://` link with the Kharej settings, plus the existing private archive. Create Kharej accepts that link before asking for fields, validates it, and uses its tunnel name, endpoint, token, transport, and preset; blank input continues manual setup. Treat the link and archive as secrets. Server forwarding rules are optional. The final creation confirmation defaults to Yes. The performance preset menu offers `eco`, `fast`, `aggressive`, and `ultraspeed`, tuning documented Backhaul fields such as client connection pool/retry/keepalive and server heartbeat/mux concurrency; `ultraspeed` uses more sockets and memory. Back navigation is hierarchical: 0 from a transport/protocol menu returns to the layer chooser; 0 from the layer chooser returns to the mode chooser; 0 from the mode chooser returns to the main menu.
+The Backhaul wizard offers a wildcard bind (`[::]`) or a specific server bind address. For Iran creation, Enter accepts the first free listen-port suggestion starting at 31460 and the public-IP prompt defaults to the detected IPv4; users may enter an IPv6 or domain instead. The public peer address is a host without a port. It rejects ports already used by a local listener or another managed server tunnel, then asks again. Client addresses accept IPv4, IPv6, or hostnames. An empty shared-token input generates 256 random bits from the OS. Iran emits a versioned `jfr-tunnel://` link with the Kharej settings, plus the existing private archive. Immediately after selecting Create Kharej, the setup prompt accepts a pasted link or blank Enter for manual setup. Imported links select the transport automatically and supply the tunnel name, endpoint, token, transport, and preset. The link is rendered in a terminal-width frame, and pasted whitespace and frame characters are removed before decoding. Wrapped multi-line paste is collected until a blank line so subsequent prompts do not consume leftover input. Treat the link and archive as secrets. Server forwarding rules are optional. The final creation confirmation defaults to Yes. The performance preset menu offers `eco`, `fast`, `aggressive`, and `ultraspeed`, tuning documented Backhaul fields such as client connection pool/retry/keepalive and server heartbeat/mux concurrency; `ultraspeed` uses more sockets and memory. Back navigation is hierarchical: 0 from a transport/protocol menu returns to the layer chooser; 0 from the layer chooser returns to the mode chooser; 0 from the mode chooser returns to the main menu.
 
 ## 7. Tunnel roles and workflows
 
@@ -176,7 +181,8 @@ The manager uses a configurable public GitHub repository. The default is `Musixa
 The Update screen displays the installed version, configured repository URL, and latest published stable release. Its options are:
 1. **Update now** — installs the latest stable release with an architecture-compatible asset.
 2. **Change repository** — validate and save another compatible public GitHub repository.
-3. **0** — return to the main menu.
+3. **Roll back core** — restore the previous local binary after confirmation as root.
+4. **0** — return to the main menu.
 
 The manager requests the latest 30 releases. Draft releases are excluded; pre-releases are ignored when choosing the latest stable version. Current supported assets are matched by exact name:
 - `backhaul_linux_amd64.tar.gz`
@@ -188,7 +194,7 @@ Before installation, the manager checks reported asset size (when supplied), SHA
 
 The verified executable is staged in the destination directory and atomically moved to `/opt/jafar-tunnel/bin/jafar-tunnel`. The previous executable is preserved at `/opt/jafar-tunnel/bin/jafar-tunnel.previous`. Version metadata records both the installed tag and its source repository, so a repository switch is not mistaken for an already-installed version even when tags match. Metadata is written atomically with root-only write access and read access for regular users; if metadata replacement fails, the binary is rolled back to the previous copy. Installation requires root; release browsing does not.
 
-The updater does not modify TOML files or restart systemd services. Running processes continue using their already-loaded executable; newly started services use the updated shared binary. A user-facing manual rollback action remains future work.
+The updater does not modify TOML files or restart systemd services. Running processes continue using their already-loaded executable; newly started services use the updated shared binary. Updates and restores lock the binary directory and save the outgoing binary’s SHA-256, tag and repository in `version.previous` under the install directory. Rollback rechecks the selected backup under the lock, verifies the staged ELF architecture and checksum and restores the installed version and source. Backups without metadata are rejected. The configured upstream is unchanged.
 
 Only public repositories with the expected upstream Backhaul release asset naming convention are supported. Private repository authentication is not implemented.
 
@@ -198,6 +204,7 @@ The main-menu **Update** action uses this user flow:
 - Display Installed, Repository, and Latest on GitHub in the reference layout.
 - **Update now** installs the latest stable compatible release after explicit confirmation.
 - **Change repository** accepts a GitHub URL or `OWNER/REPOSITORY`, validates public access and a compatible stable Linux asset, then persists the setting system-wide.
+- **Roll back core** requires root and explicit confirmation. Both update and rollback explain how to restart selected tunnels.
 - **0** returns to the main menu.
 
 Implemented:
@@ -212,11 +219,17 @@ Implemented:
 - Do not restart systemd services.
 
 Still planned:
-- User-facing manual rollback to `jafar-tunnel.previous`.
 - Optional configurable release pagination and richer download progress.
-- Clear post-update guidance about restarting selected services when the owner decides that should be offered.
 
 ## 11. Manage Tunnels
+
+Version 0.7.0 targets AliJafari-tech/backhaul-gui on main. The manager keeps its existing install paths and five main menu entries. Argument dispatch in `cli.rs` bypasses interactive migration and menus. The menu and CLI share diagnostics, systemd operations and config backups. The doctor exit code is 2 for local findings. Reports include endpoint, role, transport, service state, memory and restart count when available. They exclude tokens and TOML parser excerpts. Journal output is raw.
+
+Snapshots are regular config-<nanoseconds>.bak files under the existing private per-tunnel backup directory. Restore validates the role, prompts for confirmation, checks for concurrent edits under a directory lock and follows the editor's atomic save and restart recovery path. After a restart, the manager checks service activity after one second. No connectivity probe is implied. Local manager installation accepts a trusted binary via `quick-install.sh --local PATH`.
+
+Open design decisions for the owner include whether to publish a new tagged release, whether to introduce a separate panel or agent, and whether to support engines beyond Backhaul. Keep host-wide network changes and automatic service scheduling opt-in.
+
+
 
 The tunnel inventory should be derived from managed TOML files and correlated with systemd state.
 
@@ -226,7 +239,7 @@ Implemented operations:
 - Start, stop, and restart one tunnel.
 - Enable/disable a tunnel at boot.
 - View logs for one tunnel.
-- Edit a TOML file through `SUDO_EDITOR`, `VISUAL`, or `EDITOR` (falling back to `vi`), validate its TOML/schema essentials, create a private backup, atomically save, and restart an active service. Restore the old config if restart fails.
+- Edit Backhaul settings through a numbered terminal menu generated from the selected TOML, validate its TOML/schema essentials, create a private backup, atomically save, and restart an active service. Mask the shared token and include the server's optional forwarded ports. Restore the old config if restart fails.
 - Delete a tunnel after typing its exact name. Keep config/unit backups under `/opt/jafar-tunnel/data/tunnels/<name>/backups/`, stop and disable only its service, remove its managed config and unit, then reload systemd.
 
 Deleting a tunnel must never remove the shared Jafar Tunnel core binary. All operations must be scoped to the selected tunnel.
@@ -285,11 +298,11 @@ Do not add Windows build support as part of routine work. The script must not at
 1. [x] Stabilize the classic CLI and menu.
 2. [x] Implement GitHub release listing, compatible asset selection, download, validation, and shared-binary installation.
 3. [ ] Implement Create Iran from the owner's exact workflow specification.
-4. [ ] Implement Create Kharej from the owner's exact workflow specification.
+4. [x] Implement Create Kharej setup-link import immediately on selection, with blank Enter for manual setup.
 5. [x] Implement tunnel inventory and systemd management, including safe config editing and backed-up deletion.
-6. [ ] Implement user-facing update rollback and service-restart guidance.
+6. [x] Implement user-facing update rollback and service-restart guidance.
 7. [x] Add CI checks for formatting, tests, and Linux release builds.
-8. [x] Publish tagged Jafar Tunnel releases and binary assets (through v0.5.8 published; continue for each release).
+8. [x] Publish tagged Jafar Tunnel releases and versioned Linux archives (through v0.6.6; continue for each release).
 
 Do not mark a feature complete until code and tests exist.
 
@@ -299,7 +312,7 @@ Implemented in this repository:
 - Linux-only quick-build script with Rust toolchain bootstrap, tests, and optimized release build.
 - Explicit platform policy: Linux is the development focus; Windows is in development and not a focus.
 - Classic numbered terminal menu with the five requested entries.
-- Create Iran / Create Kharej navigation: Direct vs Reverse, reverse network-layer catalogue, and Backhaul Layer 4 wizard for seven transports. Iran creates Server config; Kharej creates Client config. Confirmed Iran creation prints a versioned `jfr-tunnel://` import link and creates a root-only offline client archive. Kharej can import the link to fill its client settings.
+- Create Iran / Create Kharej navigation: Direct vs Reverse and reverse network-layer catalogue. Selecting Create Kharej immediately prompts for a setup link; imported links choose their transport automatically, while blank Enter continues to manual setup menus. Iran creates Server config; Kharej creates Client config. Confirmed Iran creation prints a versioned `jfr-tunnel://` import link and creates a root-only offline client archive.
 - Data-driven menu list and automatic numbering.
 - Standard line input/output for copy/paste compatibility.
 - ANSI presentation with `NO_COLOR` support.
@@ -308,19 +321,19 @@ Implemented in this repository:
 - SHA-256 verification through GitHub asset digests or release `checksums.txt`.
 - Archive size, archive-entry, ELF, and ELF architecture validation.
 - Atomic shared-binary installation, previous-binary backup, and atomic installed-version metadata.
-- Update menu matching the reference layout: Installed / Repository / Latest on GitHub, Update now, Change repository, and 0 to go back.
+- Update menu matching the reference layout: Installed / Repository / Latest on GitHub, Update now, Change repository, Roll back core, and 0 to go back.
 - System-wide upstream repository setting at `/opt/jafar-tunnel/repository`; alternate repositories are validated before saving.
 - Update menu browsing does not require root, while changing the system-wide repository or installing requires root.
 - CI formatting check, tests, and release build all pass on the current main branch.
-- Versioned release build script writes Linux x86_64/aarch64 binaries and SHA-256 files to `release/v<version>/`, and a source-only snapshot to `versions/v<version>/source/`. Git metadata, build output, and release binaries are excluded from source snapshots. Existing version snapshots are not overwritten.
-- GitHub tag workflow checks the tag against `Cargo.toml`, runs formatting/tests/release build, and publishes a Linux x86_64 binary plus checksum.
+- Versioned release build script writes Linux x86_64 `.tar.gz` packages and SHA-256 files to `release/v<version>/`, and a source-only snapshot to `versions/v<version>/source/`. Git metadata, build output, and release binaries are excluded from source snapshots. Existing version snapshots are not overwritten.
+- GitHub tag workflow checks the tag against `Cargo.toml`, runs formatting/tests/release build, and publishes a Linux x86_64 executable plus checksum.
+- Quick Install fetches and verifies the latest release executable or archive, then installs the manager to `/usr/local/bin/jafar-tunnel` without replacing the Backhaul core at `/opt/jafar-tunnel/bin/jafar-tunnel`.
 - Manage Tunnels discovers valid managed TOML files, shows role and systemd load/active/enabled states, and supports start/stop/restart/enable/disable plus the latest 50 journal entries.
-- Manage Tunnels supports root-only config editing through `SUDO_EDITOR`, `VISUAL`, or `EDITOR` (falling back to `vi`), validates TOML role/required fields/transports, backs up before atomic replacement, restarts active services, and restores the old config if restart fails.
+- Manage Tunnels provides a root-only numbered settings editor using the fields already present in each Backhaul TOML, plus optional server forwarding ports. It masks the shared token, keeps unknown fields, validates before saving, backs up before atomic replacement, restarts active services, and restores the old config if restart fails. It does not launch an external editor.
 - Manage Tunnels requires typing the exact tunnel name to delete; it backs up config and managed unit under `/opt/jafar-tunnel/data/tunnels/<name>/backups/`, disables/stops the selected unit, removes only its config/unit, and reloads systemd.
 
 Not yet implemented:
 - Direct tunnel implementation and non-Backhaul reverse tunnel engines.
-- User-facing manual rollback from the previous-binary backup.
 
 The Update action is operational for the shared core executable, currently downloaded from upstream Backhaul releases. Create Iran and Create Kharej support Backhaul Reverse Layer 4; their Direct and other reverse-family paths remain in development. Manage Tunnels supports inventory, status, controls, logs, validated config editing, and backed-up deletion.
 

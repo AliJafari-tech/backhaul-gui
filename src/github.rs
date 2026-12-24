@@ -114,12 +114,10 @@ fn valid_repository_component(value: &str) -> bool {
 #[derive(Debug, Clone, Deserialize)]
 pub struct Release {
     pub tag_name: String,
-    pub name: Option<String>,
     #[serde(default)]
     pub prerelease: bool,
     #[serde(default)]
     pub draft: bool,
-    pub published_at: Option<String>,
     #[serde(default)]
     pub assets: Vec<ReleaseAsset>,
 }
@@ -238,7 +236,7 @@ fn download_to_path(
 fn validate_sha256(value: &str) -> Result<String> {
     let normalized = value.trim().to_ascii_lowercase();
     if normalized.len() != 64 || !normalized.bytes().all(|byte| byte.is_ascii_hexdigit()) {
-        bail!("GitHub supplied an invalid SHA-256 digest");
+        bail!("Invalid SHA-256 digest");
     }
     Ok(normalized)
 }
@@ -373,7 +371,9 @@ pub fn install_release(
     validate_linux_elf(&extracted_binary, architecture)?;
 
     install_binary_atomically(
+        Path::new(config::INSTALL_DIR),
         &extracted_binary,
+        None,
         &release.tag_name,
         &repository.full_name(),
     )
@@ -458,20 +458,75 @@ fn validate_linux_elf(path: &Path, architecture: &str) -> Result<()> {
     Ok(())
 }
 
+#[derive(Debug, PartialEq, Eq)]
+pub struct Backup {
+    pub version: String,
+    pub repository: String,
+    digest: String,
+}
+
+pub fn previous_core(root: &Path) -> Result<Backup> {
+    let path = root.join("bin/jafar-tunnel.previous");
+    let metadata = path
+        .symlink_metadata()
+        .context("No previous tunnel core found")?;
+    if !metadata.is_file() || metadata.len() > MAX_BINARY_SIZE {
+        bail!("Invalid previous core file");
+    }
+    let record = fs::read_to_string(root.join("version.previous"))
+        .context("Missing backup metadata. Older backups cannot be verified")?;
+    let mut lines = record.lines();
+    let digest = validate_sha256(lines.next().unwrap_or_default())?;
+    let version = lines.next().unwrap_or_default();
+    let repository = lines.next().unwrap_or_default();
+    if version.is_empty() || version.chars().any(char::is_control) || lines.next().is_some() {
+        bail!("Invalid backup version metadata");
+    }
+    if !repository.is_empty() {
+        Repository::parse(repository)?;
+    }
+    Ok(Backup {
+        version: version.into(),
+        repository: repository.into(),
+        digest,
+    })
+}
+
+pub fn restore_core(root: &Path, backup: &Backup) -> Result<()> {
+    install_binary_atomically(
+        root,
+        &root.join("bin/jafar-tunnel.previous"),
+        Some(backup),
+        &backup.version,
+        &backup.repository,
+    )?;
+    Ok(())
+}
+
 fn install_binary_atomically(
+    install_dir: &Path,
     extracted_binary: &Path,
+    restore: Option<&Backup>,
     version: &str,
     repository: &str,
 ) -> Result<PathBuf> {
     use std::os::unix::fs::PermissionsExt;
 
-    let install_dir = Path::new(config::INSTALL_DIR);
-    let binary_dir = Path::new(config::BIN_DIR);
+    let bin = install_dir.join("bin");
+    let binary_dir = bin.as_path();
     fs::create_dir_all(binary_dir)
         .with_context(|| format!("Could not create {}", binary_dir.display()))?;
-
-    let binary_path = Path::new(config::BINARY_PATH);
-    let version_path = Path::new(config::VERSION_PATH);
+    let lock = File::open(binary_dir)?;
+    lock.try_lock()
+        .context("Cannot lock core directory for update")?;
+    if let Some(expected) = restore {
+        if previous_core(install_dir)? != *expected {
+            bail!("The backup changed. Review it again before restoring");
+        }
+    }
+    let binary = binary_dir.join("jafar-tunnel");
+    let binary_path = binary.as_path();
+    let version_path = install_dir.join("version");
     let backup_path = binary_dir.join("jafar-tunnel.previous");
     let had_previous_binary = binary_path.is_file();
 
@@ -485,19 +540,11 @@ fn install_binary_atomically(
         .set_permissions(fs::Permissions::from_mode(0o755))?;
     staged_binary.as_file().sync_all()?;
 
-    if had_previous_binary {
-        let mut staged_backup =
-            NamedTempFile::new_in(binary_dir).context("Could not create a backup staging file")?;
-        let mut old_binary = File::open(binary_path)?;
-        std::io::copy(&mut old_binary, staged_backup.as_file_mut())?;
-        staged_backup
-            .as_file()
-            .set_permissions(fs::Permissions::from_mode(0o755))?;
-        staged_backup.as_file().sync_all()?;
-        staged_backup
-            .persist(&backup_path)
-            .map_err(|error| error.error)
-            .context("Could not save the previous Backhaul binary")?;
+    if let Some(expected) = restore {
+        validate_linux_elf(staged_binary.path(), system::architecture())?;
+        if sha256_file(staged_binary.path())? != expected.digest {
+            bail!("Previous core checksum mismatch");
+        }
     }
 
     let mut staged_version = NamedTempFile::new_in(install_dir)
@@ -508,6 +555,31 @@ fn install_binary_atomically(
         .as_file()
         .set_permissions(fs::Permissions::from_mode(0o644))?;
     staged_version.as_file().sync_all()?;
+
+    if had_previous_binary {
+        let old_version = match fs::read_to_string(&version_path) {
+            Ok(data) => data,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => "unknown".into(),
+            Err(e) => return Err(e.into()),
+        };
+        let mut staged_backup =
+            NamedTempFile::new_in(binary_dir).context("Could not create a backup staging file")?;
+        let mut old_binary = File::open(binary_path)?;
+        std::io::copy(&mut old_binary, staged_backup.as_file_mut())?;
+        staged_backup
+            .as_file()
+            .set_permissions(fs::Permissions::from_mode(0o755))?;
+        staged_backup.as_file().sync_all()?;
+        let mut record = NamedTempFile::new_in(install_dir)?;
+        writeln!(record, "{}", sha256_file(staged_backup.path())?)?;
+        writeln!(record, "{}", old_version.trim_end())?;
+        record.as_file().sync_all()?;
+        staged_backup
+            .persist(&backup_path)
+            .map_err(|error| error.error)
+            .context("Could not save the previous Backhaul binary")?;
+        record.persist(install_dir.join("version.previous"))?;
+    }
 
     staged_binary
         .persist(binary_path)
@@ -555,10 +627,8 @@ mod tests {
     fn sample_release() -> Release {
         Release {
             tag_name: "v0.7.2".to_owned(),
-            name: Some("Backhaul v0.7.2".to_owned()),
             prerelease: false,
             draft: false,
-            published_at: None,
             assets: vec![
                 ReleaseAsset {
                     name: "backhaul_linux_amd64.tar.gz".to_owned(),
@@ -634,5 +704,105 @@ mod tests {
             "a".repeat(64)
         );
         assert!(checksum_from_file(&checksums, "backhaul_linux_arm64.tar.gz").is_err());
+    }
+}
+
+#[cfg(test)]
+mod rollback_tests {
+    use super::*;
+
+    fn install(root: &Path, tag: &str, repo: &str) -> Result<()> {
+        let path = root.join("download");
+        let mut bytes = vec![0u8; 20];
+        bytes[..6].copy_from_slice(b"\x7fELF\x02\x01");
+        bytes[18] = if system::architecture() == "arm64" {
+            183
+        } else {
+            62
+        };
+        bytes.extend_from_slice(tag.as_bytes());
+        fs::write(&path, bytes)?;
+        install_binary_atomically(root, &path, None, tag, repo)?;
+        Ok(())
+    }
+
+    #[test]
+    fn rollback_swaps_binary_version_and_source() -> Result<()> {
+        let dir = TempDir::new()?;
+        let root = dir.path();
+        install(root, "v1", "first/core")?;
+        assert!(previous_core(root).is_err());
+        let binary = root.join("bin/jafar-tunnel");
+        let first = fs::read(&binary)?;
+        install(root, "v2", "second/core")?;
+        let second = fs::read(&binary)?;
+        let backup = previous_core(root)?;
+        restore_core(root, &backup)?;
+        assert_eq!(fs::read(&binary)?, first);
+        assert_eq!(
+            fs::read_to_string(root.join("version"))?,
+            "v1\nfirst/core\n"
+        );
+        assert!(restore_core(root, &backup).is_err());
+        restore_core(root, &previous_core(root)?)?;
+        assert_eq!(fs::read(&binary)?, second);
+        assert_eq!(
+            fs::read_to_string(root.join("version"))?,
+            "v2\nsecond/core\n"
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn concurrent_update_and_wrong_architecture_leave_core_unchanged() -> Result<()> {
+        let dir = TempDir::new()?;
+        let root = dir.path();
+        install(root, "v1", "first/core")?;
+        let lock = File::open(root.join("bin"))?;
+        lock.try_lock()?;
+        assert!(install(root, "v2", "second/core").is_err());
+        drop(lock);
+        let binary = root.join("bin/jafar-tunnel");
+        let mut bytes = fs::read(&binary)?;
+        bytes[18] = 0;
+        fs::write(&binary, bytes)?;
+        install(root, "v2", "second/core")?;
+        let active = fs::read(&binary)?;
+        let backup = previous_core(root)?;
+        assert_eq!(backup.version, "v1");
+        assert!(restore_core(root, &backup)
+            .unwrap_err()
+            .to_string()
+            .contains("architecture mismatch"));
+        assert_eq!(fs::read(&binary)?, active);
+        assert_eq!(previous_core(root)?, backup);
+        Ok(())
+    }
+
+    #[test]
+    fn rejects_damaged_or_untracked_backups_before_replacement() -> Result<()> {
+        let dir = TempDir::new()?;
+        let root = dir.path();
+        install(root, "v1", "first/core")?;
+        install(root, "v2", "second/core")?;
+        let backup = previous_core(root)?;
+        let binary = root.join("bin/jafar-tunnel");
+        let active = fs::read(&binary)?;
+        let path = binary.with_extension("previous");
+        fs::write(&path, &active)?;
+        assert!(restore_core(root, &backup)
+            .unwrap_err()
+            .to_string()
+            .contains("checksum"));
+        fs::write(&path, b"broken")?;
+        assert!(restore_core(root, &backup).is_err());
+        fs::remove_file(root.join("version.previous"))?;
+        assert!(previous_core(root).is_err());
+        assert_eq!(fs::read(&binary)?, active);
+        assert_eq!(
+            fs::read_to_string(root.join("version"))?,
+            "v2\nsecond/core\n"
+        );
+        Ok(())
     }
 }

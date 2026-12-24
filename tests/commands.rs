@@ -1,0 +1,53 @@
+use std::{
+    fs,
+    process::{Command, Output},
+};
+
+fn cli(args: &[&str]) -> Output {
+    Command::new(env!("CARGO_BIN_EXE_jafar-tunnel"))
+        .args(args)
+        .output()
+        .unwrap()
+}
+
+#[test]
+fn help_and_version_are_noninteractive() {
+    let output = cli(&["--help"]);
+    assert!(output.status.success());
+    assert!(String::from_utf8_lossy(&output.stdout).contains("doctor"));
+    let output = cli(&["--version"]);
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout).trim(),
+        format!("jafar-tunnel {}", env!("CARGO_PKG_VERSION"))
+    );
+}
+
+#[test]
+fn invalid_commands_and_malformed_configs_return_one_and_hide_secrets() {
+    let file = tempfile::NamedTempFile::new().unwrap();
+    let path = file.path().to_str().unwrap();
+    fs::write(path, "[server]\ntoken='very-secret").unwrap();
+    for args in [
+        &["unknown"][..],
+        &["validate", path],
+        &["status", "../invalid"],
+        &["logs", "name", "--lines", "-1"],
+    ] {
+        let out = cli(args);
+        assert_eq!(out.status.code(), Some(1));
+        assert!(out.stdout.is_empty());
+        assert!(!String::from_utf8_lossy(&out.stderr).contains("very-secret"));
+    }
+}
+
+#[test]
+fn validates_without_touching_input_or_requiring_systemd() {
+    let file = tempfile::NamedTempFile::new().unwrap();
+    let path = file.path().to_str().unwrap();
+    let data = "[client]\nremote_addr='[::1]:31460'\ntransport='tcp'\ntoken='secret'";
+    fs::write(path, data).unwrap();
+    let output = cli(&["validate", path]);
+    assert!(output.status.success());
+    assert!(!String::from_utf8_lossy(&output.stdout).contains("secret"));
+    assert_eq!(fs::read_to_string(path).unwrap(), data);
+}

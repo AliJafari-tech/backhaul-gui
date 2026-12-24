@@ -89,6 +89,10 @@ impl App {
     }
 
     fn create_tunnel(&self, side: TunnelSide) -> Result<()> {
+        if side == TunnelSide::Kharej && crate::create_backhaul::setup_kharej_entry()? {
+            return Ok(());
+        }
+
         loop {
             let Some(mode) = select_option(
                 &format!("CREATE {} / TUNNEL MODE", side.label()),

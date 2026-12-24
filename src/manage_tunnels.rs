@@ -1,10 +1,9 @@
 use anyhow::{bail, Context, Result};
 use std::{
-    env, fs,
+    fs,
     io::Write,
-    os::unix::fs::{OpenOptionsExt, PermissionsExt},
+    os::unix::fs::PermissionsExt,
     path::{Path, PathBuf},
-    process::Command,
     time::{SystemTime, UNIX_EPOCH},
 };
 use tempfile::NamedTempFile;
@@ -22,7 +21,7 @@ pub fn run() -> Result<()> {
         ui::draw_header();
         ui::draw_section("MANAGE TUNNELS");
 
-        let tunnels = match tunnels::discover() {
+        let tunnels = match crate::diagnostics::inventory(None) {
             Ok(tunnels) => tunnels,
             Err(error) => {
                 ui::error(&format!("Could not load tunnel inventory: {error:#}"));
@@ -34,35 +33,59 @@ pub fn run() -> Result<()> {
         if tunnels.is_empty() {
             ui::info("No managed tunnel configs were found.");
             ui::info(&format!("Config directory: {}", crate::config::CONFIG_DIR));
-            ui::draw_menu_footer();
-            ui::prompt_choice_with_back(0)?;
-            return Ok(());
         }
 
-        for (index, tunnel) in tunnels.iter().enumerate() {
-            let details = match systemd::unit_status(&tunnel.service_name) {
-                Ok(status) => format!(
-                    "{} | {} | enabled: {}",
-                    tunnel.role.label(),
-                    status.active,
-                    status.enabled
-                ),
-                Err(error) => format!("{} | status unavailable: {error}", tunnel.role.label()),
-            };
-            ui::menu_item(index + 1, &tunnel.name, &details);
+        let mut active = 0;
+        for (index, report) in tunnels.iter().enumerate() {
+            let activity = report
+                .service
+                .as_ref()
+                .map_or("unknown", |s| s.active.as_str());
+            active += usize::from(activity == "active");
+            let details = format!(
+                "{} | {} | {}{}",
+                report.role.unwrap_or("unknown"),
+                report.transport.as_deref().unwrap_or("invalid"),
+                activity,
+                if report.issues.is_empty() { "" } else { " | !" }
+            );
+            ui::menu_item(index + 1, &report.name, &details);
         }
+        println!();
+        ui::info(&format!(
+            "{active}/{} active   ! needs attention",
+            tunnels.len()
+        ));
+        ui::menu_item(
+            tunnels.len() + 1,
+            "Doctor",
+            "check all configs and services",
+        );
+        ui::menu_item(tunnels.len() + 2, "Refresh", "reload tunnel inventory");
         ui::draw_menu_footer();
 
-        let Some(choice) = ui::prompt_choice_with_back(tunnels.len())? else {
+        let Some(choice) = ui::prompt_choice_with_back(tunnels.len() + 2)? else {
             return Ok(());
         };
         if choice == 0 {
             return Ok(());
         }
+        if choice == tunnels.len() + 1 {
+            crate::diagnostics::print_report(&tunnels, true, false)?;
+            ui::wait_for_enter()?;
+            continue;
+        }
         let Some(tunnel) = tunnels.get(choice - 1) else {
             continue;
         };
-        manage_one(tunnel)?;
+        match tunnels::managed(&tunnel.name) {
+            Ok(managed) => manage_one(&managed)?,
+            Err(error) => {
+                ui::warning(&format!("{error}"));
+                crate::diagnostics::print_report(std::slice::from_ref(tunnel), true, false)?;
+                ui::wait_for_enter()?;
+            }
+        }
     }
 }
 
@@ -86,18 +109,34 @@ fn manage_one(tunnel: &Tunnel) -> Result<()> {
         ui::menu_item(4, "Enable", "start automatically at boot");
         ui::menu_item(5, "Disable", "do not start automatically at boot");
         ui::menu_item(6, "View logs", "show the latest 50 journal entries");
-        ui::menu_item(7, "Edit config", "edit and validate this tunnel's TOML");
+        ui::menu_item(7, "Edit settings", "edit this tunnel in a numbered menu");
         ui::menu_item(8, "Delete tunnel", "disable service and archive its files");
+        ui::menu_item(9, "Backups", "save or restore this config");
+        ui::menu_item(10, "Doctor", "diagnose settings and service");
         ui::draw_menu_footer();
 
-        let Some(choice) = ui::prompt_choice_with_back(8)? else {
+        let Some(choice) = ui::prompt_choice_with_back(10)? else {
             return Ok(());
         };
         if choice == 0 {
             return Ok(());
         }
+        if choice == 9 || choice == 10 {
+            let result = if choice == 9 {
+                snapshots_menu(tunnel)
+            } else {
+                crate::diagnostics::inventory(Some(&tunnel.name)).and_then(|rows| {
+                    crate::diagnostics::print_report(&rows, true, false).map(|_| ())
+                })
+            };
+            if let Err(error) = result {
+                ui::error(&format!("{error:#}"));
+            }
+            ui::wait_for_enter()?;
+            continue;
+        }
         if choice == 6 {
-            if let Err(error) = systemd::show_logs(&tunnel.service_name) {
+            if let Err(error) = systemd::show_logs(&tunnel.service_name, 50, false) {
                 ui::error(&format!("Could not read service logs: {error:#}"));
             }
             ui::wait_for_enter()?;
@@ -144,32 +183,11 @@ fn manage_one(tunnel: &Tunnel) -> Result<()> {
 
 fn edit_tunnel(tunnel: &Tunnel) -> Result<()> {
     require_root()?;
-    let editor = env::var("SUDO_EDITOR")
-        .or_else(|_| env::var("VISUAL"))
-        .or_else(|_| env::var("EDITOR"))
-        .unwrap_or_else(|_| "vi".to_owned());
-    let mut parts = editor.split_whitespace();
-    let executable = parts.next().context("Editor command is empty")?;
-    let mut draft = NamedTempFile::new_in(&crate::config::CONFIG_DIR)?;
-    draft.write_all(&fs::read(&tunnel.config_path)?)?;
-    draft
-        .as_file()
-        .set_permissions(fs::Permissions::from_mode(0o600))?;
-    draft.as_file().sync_all()?;
-
-    let status = Command::new(executable)
-        .args(parts)
-        .arg(draft.path())
-        .status()
-        .with_context(|| format!("Could not run editor {executable}"))?;
-    if !status.success() {
-        bail!("Editor exited with {status}");
-    }
-
-    if !fs::symlink_metadata(draft.path())?.file_type().is_file() {
-        bail!("Editor replaced the draft with a non-regular file");
-    }
-    let contents = fs::read_to_string(draft.path()).context("Edited config is not valid UTF-8")?;
+    let original = fs::read_to_string(&tunnel.config_path)?;
+    let Some(contents) = edit_config_menu(tunnel, &original)? else {
+        ui::warning("Config edit cancelled; the existing file was not changed.");
+        return Ok(());
+    };
     let summary = tunnels::validate_config(&contents)?;
     if summary.role != tunnel.role {
         bail!("Tunnel role cannot be changed while editing a managed tunnel");
@@ -187,27 +205,64 @@ fn edit_tunnel(tunnel: &Tunnel) -> Result<()> {
         return Ok(());
     }
 
+    apply_config(tunnel, &original, &contents)
+}
+
+fn apply_config(tunnel: &Tunnel, original: &str, contents: &str) -> Result<()> {
+    let parent = tunnel
+        .config_path
+        .parent()
+        .context("Missing config directory")?;
+    let lock = fs::File::open(parent)?;
+    lock.try_lock()
+        .context("Another config update is running")?;
+    if !tunnel.config_path.symlink_metadata()?.is_file()
+        || fs::read_to_string(&tunnel.config_path)? != original
+    {
+        bail!("Config changed since review. Open it again.");
+    }
     let state = systemd::unit_status(&tunnel.service_name)?;
     let was_active = state.active == "active";
+    if !matches!(state.active.as_str(), "active" | "inactive" | "failed") {
+        bail!("Service state is changing. Wait and retry.");
+    }
     let backup = backup_file(tunnel, &tunnel.config_path, "config", 0o600)?;
-    let mut replacement = NamedTempFile::new_in(&crate::config::CONFIG_DIR)?;
+    replace_config(&tunnel.config_path, contents, &backup, was_active, || {
+        systemd::operate(&tunnel.service_name, ServiceAction::Restart)?;
+        std::thread::sleep(std::time::Duration::from_secs(1));
+        if systemd::unit_status(&tunnel.service_name)?.active != "active" {
+            bail!("The service did not remain active");
+        }
+        Ok(())
+    })?;
+    ui::info(&format!("Backup: {}", backup.display()));
+    Ok(())
+}
+
+fn replace_config(
+    path: &Path,
+    contents: &str,
+    backup: &Path,
+    was_active: bool,
+    mut restart: impl FnMut() -> Result<()>,
+) -> Result<()> {
+    let parent = path.parent().context("Missing config directory")?;
+    let mut replacement = NamedTempFile::new_in(parent)?;
     replacement.write_all(contents.as_bytes())?;
     replacement
         .as_file()
         .set_permissions(fs::Permissions::from_mode(0o600))?;
     replacement.as_file().sync_all()?;
     replacement
-        .persist(&tunnel.config_path)
+        .persist(path)
         .map_err(|error| error.error)
         .context("Could not atomically save the edited config")?;
 
     if was_active {
-        if let Err(error) = systemd::operate(&tunnel.service_name, ServiceAction::Restart) {
-            restore_file(&backup, &tunnel.config_path, 0o600)
+        if let Err(error) = restart() {
+            restore_file(backup, path, 0o600)
                 .context("Service restart failed and the old config could not be restored")?;
-            if let Err(rollback_error) =
-                systemd::operate(&tunnel.service_name, ServiceAction::Restart)
-            {
+            if let Err(rollback_error) = restart() {
                 bail!("Restart with the edited config failed ({error:#}); the old config was restored, but restarting with it also failed ({rollback_error:#})");
             }
             bail!("Service restart failed; the old config was restored: {error:#}");
@@ -216,8 +271,232 @@ fn edit_tunnel(tunnel: &Tunnel) -> Result<()> {
     } else {
         ui::success("Config saved. The tunnel is inactive, so it was not restarted.");
     }
-    ui::info(&format!("Backup: {}", backup.display()));
     Ok(())
+}
+
+fn edit_config_menu(tunnel: &Tunnel, original: &str) -> Result<Option<String>> {
+    let mut config: toml::Value = original
+        .parse()
+        .map_err(|_: toml::de::Error| anyhow::anyhow!("Invalid TOML syntax"))?;
+    let section_name = match tunnel.role {
+        tunnels::TunnelRole::Server => "server",
+        tunnels::TunnelRole::Client => "client",
+    };
+    let table = config
+        .get_mut(section_name)
+        .and_then(toml::Value::as_table_mut)
+        .context("Tunnel config has no matching role section")?;
+    let mut changed = false;
+
+    loop {
+        ui::clear_screen();
+        ui::draw_header();
+        ui::draw_section(&format!("EDIT / {} / SETTINGS", tunnel.name));
+        let keys = config_keys(table, tunnel.role);
+        for (index, key) in keys.iter().enumerate() {
+            let value = table
+                .get(key)
+                .cloned()
+                .unwrap_or_else(|| toml::Value::Array(Vec::new()));
+            ui::menu_item(
+                index + 1,
+                config_field_label(key),
+                &display_config_value(key, &value),
+            );
+        }
+        ui::draw_menu_footer();
+        let Some(choice) = ui::prompt_choice_with_back(keys.len())? else {
+            return Ok(None);
+        };
+        if choice == 0 {
+            if !changed {
+                return Ok(None);
+            }
+            break;
+        }
+        let Some(key) = keys.get(choice - 1) else {
+            continue;
+        };
+        if update_config_field(table, key)? {
+            changed = true;
+        }
+    }
+
+    let contents = toml::to_string_pretty(&config).context("Could not format edited TOML")?;
+    Ok(Some(contents))
+}
+
+fn config_keys(table: &toml::Table, role: tunnels::TunnelRole) -> Vec<String> {
+    let preferred: &[&str] = match role {
+        tunnels::TunnelRole::Server => &[
+            "bind_addr",
+            "transport",
+            "token",
+            "heartbeat",
+            "channel_size",
+            "keepalive_period",
+            "nodelay",
+            "mux_con",
+            "ports",
+            "tls_cert",
+            "tls_key",
+        ],
+        tunnels::TunnelRole::Client => &[
+            "remote_addr",
+            "transport",
+            "token",
+            "connection_pool",
+            "aggressive_pool",
+            "retry_interval",
+            "keepalive_period",
+            "nodelay",
+            "dial_timeout",
+        ],
+    };
+    let mut keys: Vec<String> = preferred
+        .iter()
+        .filter(|key| *key == &"ports" || table.contains_key(**key))
+        .map(|key| (*key).to_owned())
+        .collect();
+    let mut additional: Vec<String> = table
+        .keys()
+        .filter(|key| !preferred.contains(&key.as_str()))
+        .cloned()
+        .collect();
+    additional.sort();
+    keys.extend(additional);
+    keys
+}
+
+fn config_field_label(key: &str) -> &str {
+    match key {
+        "bind_addr" => "Listen address",
+        "remote_addr" => "Iran server address",
+        "transport" => "Transport",
+        "token" => "Secret token",
+        "heartbeat" => "Heartbeat",
+        "channel_size" => "Channel size",
+        "keepalive_period" => "Keepalive period",
+        "nodelay" => "TCP no delay",
+        "mux_con" => "Mux connections",
+        "ports" => "Forwarded ports",
+        "tls_cert" => "TLS certificate",
+        "tls_key" => "TLS private key",
+        "connection_pool" => "Connection pool",
+        "aggressive_pool" => "Aggressive pool",
+        "retry_interval" => "Retry interval",
+        "dial_timeout" => "Dial timeout",
+        other => other,
+    }
+}
+
+fn display_config_value(key: &str, value: &toml::Value) -> String {
+    if key == "token" {
+        return if value.as_str().is_some_and(|token| !token.is_empty()) {
+            "[set; hidden]".to_owned()
+        } else {
+            "[not set]".to_owned()
+        };
+    }
+    let text = match value {
+        toml::Value::String(value) => value.clone(),
+        toml::Value::Array(values) => values
+            .iter()
+            .filter_map(toml::Value::as_str)
+            .collect::<Vec<_>>()
+            .join(", "),
+        _ => value.to_string(),
+    };
+    if text.chars().count() > 42 {
+        format!("{}…", text.chars().take(41).collect::<String>())
+    } else {
+        text
+    }
+}
+
+fn update_config_field(table: &mut toml::Table, key: &str) -> Result<bool> {
+    let old_value = table
+        .get(key)
+        .cloned()
+        .unwrap_or_else(|| toml::Value::Array(Vec::new()));
+    println!("Current value: {}", display_config_value(key, &old_value));
+    let prompt = if key == "ports" {
+        "New comma-separated ports (Enter clears, 0 cancels): "
+    } else if key == "token" {
+        "New secret token (Enter keeps current, 0 cancels): "
+    } else {
+        "New value (Enter keeps current, 0 cancels): "
+    };
+    let Some(input) = ui::prompt_line(prompt)? else {
+        return Ok(false);
+    };
+    if input.is_empty() {
+        if key == "ports" && table.contains_key(key) {
+            table.remove(key);
+            return Ok(true);
+        }
+        return Ok(false);
+    }
+    if input == "0" {
+        return Ok(false);
+    }
+
+    let value = if key == "ports" {
+        let ports: Vec<toml::Value> = input
+            .split(',')
+            .map(str::trim)
+            .filter(|port| !port.is_empty())
+            .map(|port| toml::Value::String(port.to_owned()))
+            .collect();
+        if ports.iter().any(|port| {
+            port.as_str().is_none_or(|value| {
+                !value
+                    .bytes()
+                    .all(|byte| byte.is_ascii_alphanumeric() || b".:=[]-".contains(&byte))
+                    || !value.bytes().any(|byte| byte.is_ascii_digit())
+            })
+        }) {
+            ui::error("Forwarded ports contain an unsupported character or no port number.");
+            ui::wait_for_enter()?;
+            return Ok(false);
+        }
+        toml::Value::Array(ports)
+    } else {
+        match old_value {
+            toml::Value::String(_) => toml::Value::String(input),
+            toml::Value::Integer(_) => match input.parse::<i64>() {
+                Ok(value) => toml::Value::Integer(value),
+                Err(_) => {
+                    ui::error("Enter a whole number.");
+                    ui::wait_for_enter()?;
+                    return Ok(false);
+                }
+            },
+            toml::Value::Float(_) => match input.parse::<f64>() {
+                Ok(value) => toml::Value::Float(value),
+                Err(_) => {
+                    ui::error("Enter a valid number.");
+                    ui::wait_for_enter()?;
+                    return Ok(false);
+                }
+            },
+            toml::Value::Boolean(_) => match input.parse::<bool>() {
+                Ok(value) => toml::Value::Boolean(value),
+                Err(_) => {
+                    ui::error("Enter true or false.");
+                    ui::wait_for_enter()?;
+                    return Ok(false);
+                }
+            },
+            _ => {
+                ui::error("This configuration value cannot be edited in the numbered menu.");
+                ui::wait_for_enter()?;
+                return Ok(false);
+            }
+        }
+    };
+    table.insert(key.to_owned(), value);
+    Ok(true)
 }
 
 fn delete_tunnel(tunnel: &Tunnel) -> Result<()> {
@@ -324,11 +603,130 @@ fn is_yes(value: &str) -> bool {
     matches!(value, "y" | "Y" | "yes" | "YES" | "Yes")
 }
 
-fn backup_file(tunnel: &Tunnel, source: &Path, label: &str, mode: u32) -> Result<PathBuf> {
-    let directory = Path::new(crate::config::INSTALL_DIR)
+fn backup_dir(tunnel: &Tunnel) -> PathBuf {
+    Path::new(crate::config::INSTALL_DIR)
         .join("data/tunnels")
         .join(&tunnel.name)
-        .join("backups");
+        .join("backups")
+}
+
+fn snapshot_ids(directory: &Path) -> Result<Vec<u64>> {
+    let entries = match fs::read_dir(directory) {
+        Ok(entries) => entries,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(vec![]),
+        Err(e) => return Err(e.into()),
+    };
+    let mut ids = Vec::new();
+    for entry in entries {
+        let entry = entry?;
+        if !entry.file_type()?.is_file() {
+            continue;
+        }
+        let filename = entry.file_name();
+        let Some(id) = filename
+            .to_str()
+            .and_then(|s| s.strip_prefix("config-"))
+            .and_then(|s| s.strip_suffix(".bak"))
+            .and_then(|s| s.parse::<u64>().ok())
+        else {
+            continue;
+        };
+        if filename.to_str() == Some(&format!("config-{id}.bak")) {
+            ids.push(id);
+        }
+    }
+    ids.sort_unstable_by(|a, b| b.cmp(a));
+    Ok(ids)
+}
+
+pub fn snapshot(tunnel: &Tunnel) -> Result<()> {
+    require_root()?;
+    let path = backup_file(tunnel, &tunnel.config_path, "config", 0o600)?;
+    ui::success(&format!("Saved {}", path.display()));
+    Ok(())
+}
+
+fn show_snapshots(tunnel: &Tunnel) -> Result<Vec<u64>> {
+    require_root()?;
+    let dir = backup_dir(tunnel);
+    let ids = snapshot_ids(&dir)?;
+    if ids.is_empty() {
+        ui::info("No configuration backups found.");
+    }
+    for (i, id) in ids.iter().enumerate() {
+        let label = fs::read_to_string(dir.join(format!("config-{id}.bak")))
+            .ok()
+            .and_then(|data| tunnels::validate_config(&data).ok())
+            .map(|s| format!("{} | {} | {}", s.role.label(), s.transport, s.endpoint))
+            .unwrap_or_else(|| "invalid or unreadable".into());
+        ui::menu_item(i + 1, &id.to_string(), &label);
+    }
+    Ok(ids)
+}
+
+pub fn list_snapshots(tunnel: &Tunnel) -> Result<()> {
+    show_snapshots(tunnel).map(|_| ())
+}
+
+pub fn restore_snapshot(tunnel: &Tunnel, id: &str) -> Result<()> {
+    require_root()?;
+    let dir = backup_dir(tunnel);
+    if !snapshot_ids(&dir)?
+        .iter()
+        .any(|value| value.to_string() == id)
+    {
+        bail!("Unknown configuration backup ID");
+    }
+    let original = fs::read_to_string(&tunnel.config_path)?;
+    let contents = fs::read_to_string(dir.join(format!("config-{id}.bak")))?;
+    let summary = tunnels::validate_config(&contents)?;
+    if summary.role != tunnel.role {
+        bail!("Backup belongs to a different role");
+    }
+    if contents == original {
+        ui::info("Already using these settings.");
+        return Ok(());
+    }
+    println!(
+        "Restore {} | {} | {} | {}",
+        tunnel.name,
+        summary.role.label(),
+        summary.transport,
+        summary.endpoint
+    );
+    ui::warning("The current config will be backed up. An active tunnel will restart.");
+    if !ui::prompt_line("Restore this configuration? [y/N]: ")?.is_some_and(|v| is_yes(&v)) {
+        ui::info("Restore cancelled.");
+        return Ok(());
+    }
+    apply_config(tunnel, &original, &contents)
+}
+
+fn snapshots_menu(tunnel: &Tunnel) -> Result<()> {
+    require_root()?;
+    ui::draw_section("CONFIG BACKUPS");
+    ui::menu_item(1, "Create backup", "save current settings");
+    ui::menu_item(2, "Browse and restore", "newest first");
+    match ui::prompt_choice_with_back(2)? {
+        Some(1) => snapshot(tunnel)?,
+        Some(2) => {
+            let ids = show_snapshots(tunnel)?;
+            if !ids.is_empty() {
+                if let Some(n @ 1..) = ui::prompt_choice_with_back(ids.len())? {
+                    restore_snapshot(tunnel, &ids[n - 1].to_string())?;
+                }
+            }
+        }
+        _ => (),
+    }
+    Ok(())
+}
+
+fn backup_file(tunnel: &Tunnel, source: &Path, label: &str, mode: u32) -> Result<PathBuf> {
+    let directory = backup_dir(tunnel);
+    if !source.symlink_metadata()?.is_file() {
+        bail!("Refusing to back up a non-regular file");
+    }
     fs::create_dir_all(&directory)
         .with_context(|| format!("Could not create backup directory {}", directory.display()))?;
     fs::set_permissions(&directory, fs::Permissions::from_mode(0o700))?;
@@ -338,13 +736,13 @@ fn backup_file(tunnel: &Tunnel, source: &Path, label: &str, mode: u32) -> Result
         .as_nanos();
     let destination = directory.join(format!("{label}-{timestamp}.bak"));
     let mut input = fs::File::open(source)?;
-    let mut output = fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .mode(mode)
-        .open(&destination)?;
+    let mut output = NamedTempFile::new_in(&directory)?;
+    output
+        .as_file()
+        .set_permissions(fs::Permissions::from_mode(mode))?;
     std::io::copy(&mut input, &mut output)?;
-    output.sync_all()?;
+    output.as_file().sync_all()?;
+    output.persist_noclobber(&destination)?;
     Ok(destination)
 }
 
@@ -398,4 +796,114 @@ fn draw_status(status: &UnitStatus) {
     ui::draw_info_row("Load state", &status.load);
     ui::draw_info_row("Active state", &status.active);
     ui::draw_info_row("Enabled", &status.enabled);
+    if let Some(n) = status.restarts {
+        ui::draw_info_row("Auto restarts", &n.to_string());
+    }
+    if let Some(bytes) = status.memory_bytes {
+        ui::draw_info_row("Memory", &format!("{:.1} MiB", bytes as f64 / 1048576.0));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{config_field_label, config_keys, display_config_value};
+    use crate::tunnels::TunnelRole;
+
+    #[test]
+    fn server_editor_lists_existing_fields_and_optional_forwarded_ports() {
+        let config: toml::Value =
+            "[server]\nbind_addr='[::]:31460'\ntransport='tcp'\ntoken='secret'\nheartbeat=40"
+                .parse()
+                .unwrap();
+        let table = config["server"].as_table().unwrap();
+
+        assert_eq!(
+            config_keys(table, TunnelRole::Server),
+            ["bind_addr", "transport", "token", "heartbeat", "ports"]
+        );
+        assert_eq!(config_field_label("ports"), "Forwarded ports");
+    }
+
+    #[test]
+    fn client_editor_lists_backhaul_fields_and_preserves_unknown_fields() {
+        let config: toml::Value = "[client]\nremote_addr='iran.example:31460'\ntransport='tcp'\ntoken='secret'\nconnection_pool=8\ncustom_flag=true".parse().unwrap();
+        let table = config["client"].as_table().unwrap();
+
+        assert_eq!(
+            config_keys(table, TunnelRole::Client),
+            [
+                "remote_addr",
+                "transport",
+                "token",
+                "connection_pool",
+                "custom_flag"
+            ]
+        );
+    }
+
+    #[test]
+    fn editor_hides_authentication_token_in_settings_list() {
+        let token = toml::Value::String("do-not-display-this".into());
+        let display = display_config_value("token", &token);
+
+        assert_eq!(display, "[set; hidden]");
+        assert!(!display.contains("do-not-display-this"));
+    }
+}
+
+#[cfg(test)]
+mod snapshot_tests {
+    use super::*;
+    #[test]
+    fn only_regular_config_snapshots_are_listed_newest_first() -> Result<()> {
+        let directory = tempfile::tempdir()?;
+        let root = directory.path();
+        for file in [
+            "config-1.bak",
+            "service-4.bak",
+            "config-bad.bak",
+            "config-02.bak",
+            "config-10.bak",
+        ] {
+            fs::write(root.join(file), "old")?;
+        }
+        std::os::unix::fs::symlink(root.join("config-1.bak"), root.join("config-7.bak"))?;
+        assert_eq!(snapshot_ids(root)?, vec![10, 1]);
+        Ok(())
+    }
+
+    #[test]
+    fn failed_restart_recovers_old_bytes_and_permissions() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let old = dir.path().join("config-1.bak");
+        let target = dir.path().join("config.toml");
+        fs::write(&old, "original")?;
+        fs::write(&target, "original")?;
+        let mut calls = 0;
+        let result = replace_config(&target, "replacement", &old, true, || {
+            calls += 1;
+            if calls == 1 {
+                assert_eq!(fs::read_to_string(&target)?, "replacement");
+                bail!("mock restart failed");
+            }
+            assert_eq!(fs::read_to_string(&target)?, "original");
+            Ok(())
+        });
+        assert!(result.is_err());
+        assert_eq!(calls, 2);
+        assert_eq!(fs::metadata(&target)?.permissions().mode() & 0o777, 0o600);
+        Ok(())
+    }
+
+    #[test]
+    fn inactive_config_is_replaced_without_starting_service() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let path = dir.path().join("config.toml");
+        fs::write(&path, "old")?;
+        replace_config(&path, "new", &dir.path().join("unused"), false, || {
+            panic!("unexpected restart")
+        })?;
+        assert_eq!(fs::read_to_string(path)?, "new");
+        Ok(())
+    }
 }

@@ -1,6 +1,8 @@
 mod app;
+mod cli;
 mod config;
 mod create_backhaul;
+mod diagnostics;
 mod github;
 mod manage_tunnels;
 mod menu;
@@ -11,8 +13,17 @@ mod tunnels;
 mod ui;
 mod updater;
 
-use anyhow::Result;
+use std::process::ExitCode;
 
-fn main() -> Result<()> {
-    app::App::new().run()
+fn main() -> ExitCode {
+    let args: Vec<_> = std::env::args().skip(1).collect();
+    let args: Vec<_> = args.iter().map(String::as_str).collect();
+    match cli::run(&args) {
+        Ok(true) => ExitCode::SUCCESS,
+        Ok(false) => ExitCode::from(2),
+        Err(error) => {
+            eprintln!("Error: {error:#}");
+            ExitCode::FAILURE
+        }
+    }
 }

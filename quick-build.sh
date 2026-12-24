@@ -94,7 +94,7 @@ resolve_project_source() {
     fi
 
     tar -xzf "$archive" -C "$TEMP_DIR"
-    PROJECT_DIR="${TEMP_DIR}/backhaul-gui-${BRANCH}"
+    PROJECT_DIR="${TEMP_DIR}/${REPOSITORY##*/}-${BRANCH}"
 
     is_project_root "$PROJECT_DIR" ||
         fail "Downloaded source archive is invalid or does not contain Cargo.toml."

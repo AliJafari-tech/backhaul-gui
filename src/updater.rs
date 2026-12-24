@@ -4,25 +4,15 @@ use crate::{config, github, system, ui};
 
 pub fn run() -> Result<()> {
     let architecture = system::architecture();
-    let mut repository = match github::Repository::parse(&config::configured_repository()) {
-        Ok(repository) => repository,
-        Err(error) => {
-            ui::clear_screen();
-            ui::draw_header();
-            ui::draw_section("UPDATE");
-            ui::error(&format!(
-                "The saved GitHub repository setting is invalid: {error:#}"
-            ));
-            ui::info("Run Jafar Tunnel as root and use Change repository to correct it.");
-            println!();
-            ui::wait_for_enter()?;
-            return Ok(());
-        }
-    };
-
     loop {
         let installed_version = config::installed_version();
-        let release_result = github::list_releases(&repository);
+        let repository = github::Repository::parse(&config::configured_repository());
+        let release_result = match &repository {
+            Ok(repo) => github::list_releases(repo),
+            Err(error) => Err(anyhow::anyhow!(
+                "Invalid saved repository ({error:#}). Use Change repository to correct it."
+            )),
+        };
         let (releases, fetch_error) = match release_result {
             Ok(releases) => (Some(releases), None),
             Err(error) => (None, Some(format!("Could not fetch releases: {error:#}"))),
@@ -35,19 +25,22 @@ pub fn run() -> Result<()> {
 
         ui::draw_update_menu(
             &installed_version,
-            &repository.web_url(),
+            &repository
+                .as_ref()
+                .map(|repo| repo.web_url())
+                .unwrap_or_else(|_| "invalid".into()),
             latest_version,
             fetch_error.as_deref(),
         );
 
-        let Some(choice) = ui::prompt_choice_with_back(2)? else {
+        let Some(choice) = ui::prompt_choice_with_back(3)? else {
             return Ok(());
         };
 
         match choice {
             0 => return Ok(()),
             1 => {
-                let Some(releases) = releases.as_deref() else {
+                let (Ok(repository), Some(releases)) = (&repository, releases.as_deref()) else {
                     ui::error(
                         fetch_error
                             .as_deref()
@@ -118,7 +111,7 @@ pub fn run() -> Result<()> {
                     release.tag_name
                 ));
 
-                match github::install_release(&release, &repository, architecture) {
+                match github::install_release(&release, repository, architecture) {
                     Ok(binary_path) => {
                         ui::success(&format!(
                             "Tunnel core {} was installed successfully.",
@@ -132,9 +125,7 @@ pub fn run() -> Result<()> {
                             println!("Previous binary backup: {}", backup.display());
                         }
 
-                        ui::info(
-                            "Tunnel TOML files were not changed and running services were not restarted.",
-                        );
+                        restart_guidance();
                     }
                     Err(error) => {
                         ui::error(&format!("Tunnel core installation failed: {error:#}"));
@@ -167,7 +158,7 @@ pub fn run() -> Result<()> {
                     }
                 };
 
-                if candidate == repository {
+                if repository.as_ref().ok() == Some(&candidate) {
                     ui::info("This repository is already selected.");
                     println!();
                     ui::wait_for_enter()?;
@@ -220,9 +211,8 @@ pub fn run() -> Result<()> {
 
                 config::save_repository(&candidate.full_name())
                     .with_context(|| "Failed to save the selected GitHub repository")?;
-                repository = candidate;
 
-                ui::success(&format!("Repository changed to {}.", repository.web_url()));
+                ui::success(&format!("Repository changed to {}.", candidate.web_url()));
                 ui::info(&format!(
                     "Latest compatible release: {}",
                     candidate_latest.tag_name
@@ -230,7 +220,43 @@ pub fn run() -> Result<()> {
                 println!();
                 ui::wait_for_enter()?;
             }
-            _ => unreachable!("prompt_choice_with_back only returns 0..=2"),
+            3 => {
+                if let Err(error) = rollback() {
+                    ui::error(&format!("Core rollback failed: {error:#}"));
+                }
+                ui::wait_for_enter()?;
+            }
+            _ => unreachable!("prompt_choice_with_back only returns 0..=3"),
         }
     }
+}
+
+fn restart_guidance() {
+    ui::info("Tunnel configs are unchanged. Running services still use their loaded core.");
+    ui::info(
+        "To apply the change, open Manage Tunnels, select each affected tunnel and choose Restart.",
+    );
+}
+
+fn rollback() -> Result<()> {
+    if !system::is_root() {
+        anyhow::bail!("Run Jafar Tunnel as root to restore the previous core");
+    }
+    let root = std::path::Path::new(config::INSTALL_DIR);
+    let backup = github::previous_core(root)?;
+    println!("Installed: {}", config::installed_version());
+    println!("Previous:  {}", backup.version);
+    if !backup.repository.is_empty() {
+        println!("Source:    {}", backup.repository);
+    }
+    ui::warning("This replaces the shared core for all tunnels. Check config compatibility before restarting.");
+    let answer = ui::prompt_line("Restore the previous core? [y/N]: ")?;
+    if !matches!(answer.as_deref(), Some("y" | "Y" | "yes" | "YES" | "Yes")) {
+        ui::info("Rollback cancelled.");
+        return Ok(());
+    }
+    github::restore_core(root, &backup)?;
+    ui::success(&format!("Restored tunnel core {}.", backup.version));
+    restart_guidance();
+    Ok(())
 }

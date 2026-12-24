@@ -7,11 +7,13 @@ use std::{
     process::{Command, Output},
 };
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
 pub struct UnitStatus {
     pub load: String,
     pub active: String,
     pub enabled: String,
+    pub restarts: Option<u64>,
+    pub memory_bytes: Option<u64>,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -97,11 +99,10 @@ pub fn migrate_legacy_installation() -> Result<()> {
     }
 
     let units = legacy_units()?;
-    let old_binary = old_dir.join("bin/backhaul");
     let new_binary = new_dir.join("bin/jafar-tunnel");
-    let old_backup = old_dir.join("bin/backhaul.previous");
     let new_backup = new_dir.join("bin/jafar-tunnel.previous");
-    if (old_binary.exists() && new_binary.exists()) || (old_backup.exists() && new_backup.exists())
+    if old_dir.join("bin/jafar-tunnel").exists()
+        || old_dir.join("bin/jafar-tunnel.previous").exists()
     {
         bail!("A Jafar Tunnel binary already exists in the legacy installation");
     }
@@ -154,10 +155,10 @@ pub fn migrate_legacy_installation() -> Result<()> {
         if let Err(rollback_error) = rollback_legacy_migration(
             old_dir,
             new_dir,
-            &old_binary,
-            &new_binary,
-            &old_backup,
-            &new_backup,
+            [
+                (&new_binary, "backhaul"),
+                (&new_backup, "backhaul.previous"),
+            ],
             &units,
             moved_directory,
         ) {
@@ -234,10 +235,7 @@ fn write_unit(path: &Path, contents: &str) -> Result<()> {
 fn rollback_legacy_migration(
     old_dir: &Path,
     new_dir: &Path,
-    old_binary: &Path,
-    new_binary: &Path,
-    old_backup: &Path,
-    new_backup: &Path,
+    files: [(&Path, &str); 2],
     units: &[LegacyUnit],
     moved_directory: bool,
 ) -> Result<()> {
@@ -248,11 +246,10 @@ fn rollback_legacy_migration(
         let _ = fs::remove_file(&unit.new_path);
     }
     if moved_directory {
-        if new_binary.exists() {
-            fs::rename(new_binary, old_binary)?;
-        }
-        if new_backup.exists() {
-            fs::rename(new_backup, old_backup)?;
+        for (path, old_name) in files {
+            if path.exists() {
+                fs::rename(path, new_dir.join("bin").join(old_name))?;
+            }
         }
         fs::rename(new_dir, old_dir)?;
     }
@@ -281,21 +278,37 @@ fn unit_name(path: &Path) -> Result<&str> {
 }
 
 pub fn unit_status(unit: &str) -> Result<UnitStatus> {
+    let output = run_output(&[
+        "show",
+        "--no-pager",
+        "--property=LoadState,ActiveState,UnitFileState,NRestarts,MemoryCurrent",
+        unit,
+    ])?;
+    if !output.status.success() {
+        bail!(
+            "systemctl show failed: {}",
+            String::from_utf8_lossy(&output.stderr).trim()
+        );
+    }
+    parse_status(&String::from_utf8_lossy(&output.stdout))
+}
+
+fn parse_status(text: &str) -> Result<UnitStatus> {
+    let fields: std::collections::HashMap<_, _> = text
+        .lines()
+        .filter_map(|line| line.split_once('='))
+        .collect();
+    let get = |key| fields.get(key).copied().filter(|v| !v.is_empty());
     Ok(UnitStatus {
-        load: output_value(&["show", "--property=LoadState", "--value", unit])?,
-        active: output_value(&["show", "--property=ActiveState", "--value", unit])?,
-        enabled: match run_output(&["is-enabled", unit]) {
-            Ok(output) if output.status.success() => trim_output(output),
-            Ok(output) => {
-                let value = trim_output(output);
-                if value.is_empty() {
-                    "disabled".to_owned()
-                } else {
-                    value
-                }
-            }
-            Err(_) => "unknown".to_owned(),
-        },
+        load: get("LoadState").context("Missing unit load state")?.into(),
+        active: get("ActiveState")
+            .context("Missing unit activity state")?
+            .into(),
+        enabled: get("UnitFileState").unwrap_or("unknown").into(),
+        restarts: get("NRestarts").and_then(|v| v.parse().ok()),
+        memory_bytes: get("MemoryCurrent")
+            .and_then(|v| v.parse().ok())
+            .filter(|v| *v != u64::MAX),
     })
 }
 
@@ -310,11 +323,13 @@ pub fn operate(unit: &str, action: ServiceAction) -> Result<()> {
     run_systemctl(&[verb, unit])
 }
 
-pub fn show_logs(unit: &str) -> Result<()> {
-    let status = Command::new("journalctl")
-        .args(["--unit", unit, "--lines", "50", "--no-pager"])
-        .status()
-        .context("Could not run journalctl")?;
+pub fn show_logs(unit: &str, lines: usize, follow: bool) -> Result<()> {
+    let mut command = Command::new("journalctl");
+    command.args(["--unit", unit, "--lines", &lines.to_string(), "--no-pager"]);
+    if follow {
+        command.arg("--follow");
+    }
+    let status = command.status().context("Could not run journalctl")?;
     if !status.success() {
         bail!("journalctl failed with {status}");
     }
@@ -327,22 +342,10 @@ fn run_systemctl(args: &[&str]) -> Result<()> {
         bail!(
             "systemctl {} failed: {}",
             args.join(" "),
-            trim_output(output)
-        );
-    }
-    Ok(())
-}
-
-fn output_value(args: &[&str]) -> Result<String> {
-    let output = run_output(args)?;
-    if !output.status.success() {
-        bail!(
-            "systemctl {} failed: {}",
-            args.join(" "),
             String::from_utf8_lossy(&output.stderr).trim()
         );
     }
-    Ok(trim_output(output))
+    Ok(())
 }
 
 fn run_output(args: &[&str]) -> Result<Output> {
@@ -352,13 +355,17 @@ fn run_output(args: &[&str]) -> Result<Output> {
         .with_context(|| format!("Could not run systemctl {}", args.join(" ")))
 }
 
-fn trim_output(output: Output) -> String {
-    String::from_utf8_lossy(&output.stdout).trim().to_owned()
-}
-
 #[cfg(test)]
 mod tests {
     use super::service_name;
+    #[test]
+    fn reads_service_metrics_in_any_order() {
+        let status = super::parse_status("NRestarts=3\nMemoryCurrent=1024\nActiveState=active\nLoadState=loaded\nUnitFileState=disabled").unwrap();
+        assert_eq!(status.memory_bytes, Some(1024));
+        assert_eq!(status.restarts, Some(3));
+        assert_eq!(status.enabled, "disabled");
+        assert!(super::parse_status("LoadState=loaded").is_err());
+    }
 
     #[test]
     fn builds_expected_service_name() {
