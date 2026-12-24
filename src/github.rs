@@ -516,8 +516,7 @@ fn install_binary_atomically(
     let binary_dir = bin.as_path();
     fs::create_dir_all(binary_dir)
         .with_context(|| format!("Could not create {}", binary_dir.display()))?;
-    let lock = File::open(binary_dir)?;
-    lock.try_lock()
+    let _lock = system::DirectoryLock::acquire(binary_dir)
         .context("Cannot lock core directory for update")?;
     if let Some(expected) = restore {
         if previous_core(install_dir)? != *expected {
@@ -758,8 +757,7 @@ mod rollback_tests {
         let dir = TempDir::new()?;
         let root = dir.path();
         install(root, "v1", "first/core")?;
-        let lock = File::open(root.join("bin"))?;
-        lock.try_lock()?;
+        let lock = system::DirectoryLock::acquire(&root.join("bin"))?;
         assert!(install(root, "v2", "second/core").is_err());
         drop(lock);
         let binary = root.join("bin/jafar-tunnel");

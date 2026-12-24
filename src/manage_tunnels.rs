@@ -213,9 +213,8 @@ fn apply_config(tunnel: &Tunnel, original: &str, contents: &str) -> Result<()> {
         .config_path
         .parent()
         .context("Missing config directory")?;
-    let lock = fs::File::open(parent)?;
-    lock.try_lock()
-        .context("Another config update is running")?;
+    let _lock =
+        system::DirectoryLock::acquire(parent).context("Another config update is running")?;
     if !tunnel.config_path.symlink_metadata()?.is_file()
         || fs::read_to_string(&tunnel.config_path)? != original
     {
