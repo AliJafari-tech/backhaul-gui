@@ -23,13 +23,16 @@ jafar-tunnel validate ./client.toml
 sudo jafar-tunnel logs iran-edge --lines 100 --follow
 sudo jafar-tunnel restart iran-edge
 sudo jafar-tunnel backup iran-edge
-sudo jafar-tunnel backups iran-edge
+sudo jafar-tunnel backups iran-edge --json
+sudo jafar-tunnel restore iran-edge BACKUP_ID --dry-run
 sudo jafar-tunnel restore iran-edge BACKUP_ID
 ```
 
 - **Doctor** وضعیت محلی هسته، سرویس، ساختار TOML، مجوز فایل، توکن و وجود فایل‌های TLS را بررسی می‌کند. فعال بودن سرویس تضمین اتصال دو سر تونل نیست. خروجی صفر یعنی بررسی موفق، ۱ یعنی خطای اجرا و ۲ یعنی Doctor مشکلی پیدا کرده است.
 - **Manage Tunnels → Backups** پشتیبان‌های همان تونل را از جدید به قدیم نشان می‌دهد. برای بازیابی در خط فرمان، شناسهٔ عددی فایل را جای `BACKUP_ID` بگذارید. پس از تأیید، برنامه از تنظیمات فعلی نسخه می‌گیرد و فقط سرویس فعال را دوباره راه‌اندازی می‌کند. در صورت شکست، تنظیمات قبلی را برمی‌گرداند.
 - گزارش‌های JSON توکن را نمایش نمی‌دهند. قبل از اشتراک‌گذاری گزارش، آدرس‌ها و لاگ خام سرویس را بررسی کنید.
+
+گزینهٔ `backups NAME --json` زمان ایجاد، سازگاری نقش و یکسان بودن با فایل فعلی را نشان می‌دهد. شناسهٔ پشتیبان در JSON رشته است تا رقم‌های آن از دست نرود. با `restore NAME ID --dry-run` تغییرات را بدون نوشتن فایل یا ری‌استارت سرویس ببینید. پیش از ذخیره یا بازیابی، تغییر توکن و مسیرهای TLS بدون نمایش مقدار آن‌ها گزارش می‌شود.
 
 ### انتخاب آدرس
 

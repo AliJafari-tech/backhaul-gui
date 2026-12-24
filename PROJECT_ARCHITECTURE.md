@@ -227,6 +227,8 @@ Still planned:
 
 Version 0.7.0 targets AliJafari-tech/backhaul-gui on main. The manager keeps its existing install paths and five main menu entries. Argument dispatch in `cli.rs` bypasses interactive migration and menus. The menu and CLI share diagnostics, systemd operations and config backups. The doctor exit code is 2 for local findings. Reports include endpoint, role, transport, service state, memory and restart count when available. They exclude tokens and TOML parser excerpts. Journal output is raw.
 
+The preview module compares edits and restores before confirmation. It displays validated endpoints, transports, selected integer and boolean settings and forwarding rule counts. Token, TLS path and custom field changes have no values in the preview. The CLI restore --dry-run path returns before any systemd operation or file mutation. Backup JSON carries string IDs, Unix seconds, role compatibility and byte-for-byte current status.
+
 Snapshots are regular config-<nanoseconds>.bak files under the existing private per-tunnel backup directory. Restore validates the role, prompts for confirmation, checks for concurrent edits under a directory lock and follows the editor's atomic save and restart recovery path. After a restart, the manager checks service activity after one second. No connectivity probe is implied. Local manager installation accepts a trusted binary via `quick-install.sh --local PATH`.
 
 Open design decisions for the owner include whether to publish a new tagged release, whether to introduce a separate panel or agent, and whether to support engines beyond Backhaul. Keep host-wide network changes and automatic service scheduling opt-in.

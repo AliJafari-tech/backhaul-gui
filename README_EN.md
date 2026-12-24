@@ -21,13 +21,16 @@ jafar-tunnel validate ./client.toml
 sudo jafar-tunnel logs iran-edge --lines 100 --follow
 sudo jafar-tunnel restart iran-edge
 sudo jafar-tunnel backup iran-edge
-sudo jafar-tunnel backups iran-edge
+sudo jafar-tunnel backups iran-edge --json
+sudo jafar-tunnel restore iran-edge BACKUP_ID --dry-run
 sudo jafar-tunnel restore iran-edge BACKUP_ID
 ```
 
 Doctor checks local service state, the shared executable, basic config structure and permissions, token presence and TLS files. A running service does not guarantee peer connectivity. Exit codes are 0 for success, 1 for command errors and 2 for doctor findings. JSON reports omit tokens. Review endpoints and raw journal entries before sharing.
 
 Under **Manage Tunnels → Backups**, snapshots are listed newest first. The CLI accepts the numeric backup ID. Restore requires confirmation, saves the current file, restarts only a previously active service and restores the original file if restart fails.
+
+Use `backups NAME --json` for timestamps, role compatibility and an exact match against the current file. IDs are strings to preserve nanosecond precision. Run `restore NAME ID --dry-run` to compare settings without touching files or services. Both edits and restores show a preview before confirmation. Tokens, TLS paths and custom values stay hidden in this preview.
 
 ### Address selection
 

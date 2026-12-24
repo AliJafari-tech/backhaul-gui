@@ -1,0 +1,201 @@
+//! Safe, read-only summaries for configuration edits and restores.
+use crate::tunnels::{self, ConfigSummary, TunnelRole};
+use serde::Serialize;
+use toml::Value;
+
+#[derive(Debug, Serialize)]
+pub struct BackupInfo {
+    pub id: String,
+    pub created_unix: u64,
+    pub role: Option<&'static str>,
+    pub transport: Option<String>,
+    pub endpoint: Option<String>,
+    pub current: bool,
+    pub compatible: bool,
+}
+
+impl BackupInfo {
+    pub fn new(id: u64, data: Option<&str>, current: &str, role: TunnelRole) -> Self {
+        let summary = data.and_then(|s| tunnels::validate_config(s).ok());
+        Self {
+            id: id.to_string(),
+            created_unix: id / 1_000_000_000,
+            role: summary.as_ref().map(|s| s.role.label()),
+            transport: summary.as_ref().map(|s| s.transport.clone()),
+            endpoint: summary.as_ref().map(|s| s.endpoint.clone()),
+            current: data == Some(current),
+            compatible: summary.is_some_and(|s| s.role == role),
+        }
+    }
+
+    pub fn label(&self, now: u64) -> String {
+        let age = match now.checked_sub(self.created_unix) {
+            None => "future timestamp".into(),
+            Some(seconds) => match seconds {
+                0..60 => format!("{seconds}s ago"),
+                60..3600 => format!("{}m ago", seconds / 60),
+                3600..86400 => format!("{}h ago", seconds / 3600),
+                _ => format!("{}d ago", seconds / 86400),
+            },
+        };
+        let details = match (&self.role, &self.transport, &self.endpoint) {
+            (Some(role), Some(transport), Some(endpoint)) => {
+                format!("{role} | {transport} | {endpoint}")
+            }
+            _ => "invalid or unreadable".into(),
+        };
+        let marker = if self.current {
+            " | current"
+        } else if !self.compatible {
+            " | unavailable"
+        } else {
+            ""
+        };
+        format!("{age} | {details}{marker}")
+    }
+}
+
+// Only validated endpoints, transports and typed, non-secret scalar values
+// may be printed. Unknown keys and arbitrary TOML strings stay private.
+fn safe_value(key: &str, value: Option<&Value>) -> String {
+    match value {
+        None => "absent".into(),
+        Some(Value::Boolean(v)) => v.to_string(),
+        Some(Value::Integer(v)) => v.to_string(),
+        Some(Value::String(v)) if matches!(key, "bind_addr" | "remote_addr" | "transport") => {
+            v.clone()
+        }
+        Some(Value::Array(v)) if key == "ports" => {
+            if v.len() == 1 {
+                "1 rule".into()
+            } else {
+                format!("{} rules", v.len())
+            }
+        }
+        _ => "hidden".into(),
+    }
+}
+
+pub fn changes(current: &str, proposed: &str, summary: &ConfigSummary) -> Vec<String> {
+    if current == proposed {
+        return vec!["Already using these settings.".into()];
+    }
+    let Ok(before) = tunnels::validate_config(current) else {
+        return vec!["Current config is invalid. No field comparison available.".into()];
+    };
+    if before.role != summary.role {
+        return vec!["Current config has a different role.".into()];
+    }
+    let section = summary.role.label().to_lowercase();
+    let parse = |text: &str| text.parse::<toml::Table>().ok();
+    let (Some(mut old), Some(mut new)) = (parse(current), parse(proposed)) else {
+        return vec!["Cannot compare settings.".into()];
+    };
+    let mut lines = vec![];
+    let (Some(Value::Table(mut a)), Some(Value::Table(mut b))) =
+        (old.remove(&section), new.remove(&section))
+    else {
+        return vec!["Cannot compare role settings.".into()];
+    };
+    let address_key = match summary.role {
+        TunnelRole::Server => "bind_addr",
+        TunnelRole::Client => "remote_addr",
+    };
+    for key in [
+        address_key,
+        "transport",
+        "token",
+        "ports",
+        "tls_cert",
+        "tls_key",
+        "heartbeat",
+        "channel_size",
+        "keepalive_period",
+        "nodelay",
+        "mux_con",
+        "connection_pool",
+        "aggressive_pool",
+        "retry_interval",
+        "dial_timeout",
+    ] {
+        let (left, right) = (a.remove(key), b.remove(key));
+        if left == right {
+            continue;
+        }
+        if matches!(key, "token" | "tls_cert" | "tls_key") {
+            lines.push(format!("{key} changed (hidden)"));
+            continue;
+        }
+        let (left, right) = (
+            safe_value(key, left.as_ref()),
+            safe_value(key, right.as_ref()),
+        );
+        lines.push(if left == right {
+            format!("{key} changed ({left})")
+        } else {
+            format!("{key}: {left} -> {right}")
+        });
+    }
+    if a != b || old != new {
+        lines.push("Additional settings changed (hidden)".into());
+    }
+    if lines.is_empty() {
+        lines.push("Only comments or formatting changed.".into());
+    }
+    lines
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    const BASE:&str="[client]\nremote_addr='host:123'\ntransport='tcp'\ntoken='old-secret'\nconnection_pool=4\n";
+    #[test]
+    fn shows_effective_changes_without_printing_secrets() {
+        let next = BASE
+            .replace("old-secret", "new-secret")
+            .replace("pool=4", "pool=10")
+            .replace("host:123", "host:456")
+            + "unknown_secret='extra-secret'\n";
+        let lines = changes(BASE, &next, &tunnels::validate_config(&next).unwrap()).join("\n");
+        assert!(lines.contains("host:123 -> host:456"));
+        assert!(lines.contains("4 -> 10"));
+        assert!(lines.contains("token changed"));
+        assert!(!lines.contains("secret"));
+    }
+    #[test]
+    fn compares_forwarding_and_tls_without_showing_arbitrary_strings() {
+        let old = "[server]\nbind_addr=':443'\ntransport='wss'\ntls_key='/private/key'\ntls_cert='/cert'\nports=['443']";
+        let new = old
+            .replace("private", "secret")
+            .replace("['443']", "['8443']");
+        let lines = changes(old, &new, &tunnels::validate_config(&new).unwrap()).join("\n");
+        assert!(lines.contains("ports changed"));
+        assert!(lines.contains("tls_key changed"));
+        assert!(!lines.contains("8443"));
+        assert!(!lines.contains("/private") && !lines.contains("secret"));
+    }
+
+    #[test]
+    fn labels_format_only_changes_and_malformed_current_configs() {
+        let summary = tunnels::validate_config(BASE).unwrap();
+        assert!(changes(&format!("# note\n{BASE}"), BASE, &summary)[0].contains("formatting"));
+        assert!(changes("token='broken", BASE, &summary)[0].contains("invalid"));
+    }
+    #[test]
+    fn snapshot_ids_round_trip_without_json_number_rounding() {
+        let info = BackupInfo::new(
+            1_790_000_000_000_000_123,
+            Some(BASE),
+            BASE,
+            TunnelRole::Client,
+        );
+        assert!(info.label(1_790_003_600).contains("1h ago"));
+        let value = serde_json::to_value(info).unwrap();
+        assert_eq!(value["id"], "1790000000000000123");
+        assert_eq!(value["current"], true);
+        assert_eq!(value["compatible"], true);
+        assert!(!value.to_string().contains("old-secret"));
+        assert!(!BackupInfo::new(1, Some(BASE), "", TunnelRole::Server).compatible);
+        assert!(!BackupInfo::new(2, None, "", TunnelRole::Client).compatible);
+    }
+}

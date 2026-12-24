@@ -7,6 +7,7 @@ mod diagnostics;
 mod github;
 mod manage_tunnels;
 mod menu;
+mod preview;
 mod system;
 mod systemd;
 mod tunnel_menu;

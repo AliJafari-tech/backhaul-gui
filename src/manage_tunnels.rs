@@ -197,6 +197,9 @@ fn edit_tunnel(tunnel: &Tunnel) -> Result<()> {
         summary.role.label(),
         summary.transport
     ));
+    for change in crate::preview::changes(&original, &contents, &summary) {
+        ui::info(&change);
+    }
     let Some(confirm) = ui::prompt_line("Save these changes? [y/N]: ")? else {
         return Ok(());
     };
@@ -671,29 +674,31 @@ pub fn snapshot(tunnel: &Tunnel) -> Result<()> {
     Ok(())
 }
 
-fn show_snapshots(tunnel: &Tunnel) -> Result<Vec<u64>> {
+pub fn list_snapshots(tunnel: &Tunnel, json: bool) -> Result<Vec<crate::preview::BackupInfo>> {
     require_root()?;
     let dir = backup_dir(tunnel);
-    let ids = snapshot_ids(&dir)?;
-    if ids.is_empty() {
+    let current = fs::read_to_string(&tunnel.config_path)?;
+    let backups: Vec<_> = snapshot_ids(&dir)?
+        .into_iter()
+        .map(|id| {
+            let data = fs::read_to_string(dir.join(format!("config-{id}.bak"))).ok();
+            crate::preview::BackupInfo::new(id, data.as_deref(), &current, tunnel.role)
+        })
+        .collect();
+    if json {
+        println!("{}", serde_json::to_string(&backups)?);
+    } else if backups.is_empty() {
         ui::info("No configuration backups found.");
+    } else {
+        let now = SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs();
+        for (i, info) in backups.iter().enumerate() {
+            ui::menu_item(i + 1, &info.id, &info.label(now));
+        }
     }
-    for (i, id) in ids.iter().enumerate() {
-        let label = fs::read_to_string(dir.join(format!("config-{id}.bak")))
-            .ok()
-            .and_then(|data| tunnels::validate_config(&data).ok())
-            .map(|s| format!("{} | {} | {}", s.role.label(), s.transport, s.endpoint))
-            .unwrap_or_else(|| "invalid or unreadable".into());
-        ui::menu_item(i + 1, &id.to_string(), &label);
-    }
-    Ok(ids)
+    Ok(backups)
 }
 
-pub fn list_snapshots(tunnel: &Tunnel) -> Result<()> {
-    show_snapshots(tunnel).map(|_| ())
-}
-
-pub fn restore_snapshot(tunnel: &Tunnel, id: &str) -> Result<()> {
+pub fn restore_snapshot(tunnel: &Tunnel, id: &str, dry_run: bool) -> Result<()> {
     require_root()?;
     let dir = backup_dir(tunnel);
     if !snapshot_ids(&dir)?
@@ -719,6 +724,13 @@ pub fn restore_snapshot(tunnel: &Tunnel, id: &str) -> Result<()> {
         summary.transport,
         summary.endpoint
     );
+    for change in crate::preview::changes(&original, &contents, &summary) {
+        ui::info(&change);
+    }
+    if dry_run {
+        ui::info("Preview only. No files or services changed.");
+        return Ok(());
+    }
     ui::warning("The current config will be backed up. An active tunnel will restart.");
     if !ui::prompt_line("Restore this configuration? [y/N]: ")?.is_some_and(|v| is_yes(&v)) {
         ui::info("Restore cancelled.");
@@ -735,10 +747,10 @@ fn snapshots_menu(tunnel: &Tunnel) -> Result<()> {
     match ui::prompt_choice_with_back(2)? {
         Some(1) => snapshot(tunnel)?,
         Some(2) => {
-            let ids = show_snapshots(tunnel)?;
+            let ids = list_snapshots(tunnel, false)?;
             if !ids.is_empty() {
                 if let Some(n @ 1..) = ui::prompt_choice_with_back(ids.len())? {
-                    restore_snapshot(tunnel, &ids[n - 1].to_string())?;
+                    restore_snapshot(tunnel, &ids[n - 1].id, false)?;
                 }
             }
         }

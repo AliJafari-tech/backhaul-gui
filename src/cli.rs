@@ -19,8 +19,8 @@ Usage: jafar-tunnel [COMMAND]
   start|stop|restart NAME        Control one managed service as root
   enable|disable NAME            Change startup at boot as root
   backup NAME                    Save a private configuration snapshot as root
-  backups NAME                   List available snapshots as root
-  restore NAME ID                Review and restore a snapshot as root
+  backups NAME [--json]          List available snapshots as root
+  restore NAME ID [--dry-run]    Compare or restore a snapshot as root
   --version                      Print manager version
   --help                         Show this help
 
@@ -91,8 +91,12 @@ pub fn run(args: &[&str]) -> Result<bool> {
             systemd::show_logs(&unit, lines, follow)?;
         }
         ["backup", name] => manage_tunnels::snapshot(&tunnels::managed(name)?)?,
-        ["backups", name] => manage_tunnels::list_snapshots(&tunnels::managed(name)?)?,
-        ["restore", name, id] => manage_tunnels::restore_snapshot(&tunnels::managed(name)?, id)?,
+        ["backups", name] | ["backups", name, "--json"] => {
+            manage_tunnels::list_snapshots(&tunnels::managed(name)?, args.len() == 3)?;
+        }
+        ["restore", name, id] | ["restore", name, id, "--dry-run"] => {
+            manage_tunnels::restore_snapshot(&tunnels::managed(name)?, id, args.len() == 4)?
+        }
         [verb @ ("start" | "stop" | "restart" | "enable" | "disable"), name] => {
             if !system::is_root() {
                 bail!("Changing a service requires root");
