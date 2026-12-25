@@ -12,6 +12,7 @@ mod manage_tunnels;
 mod menu;
 mod preview;
 mod schema;
+mod service_control;
 mod system;
 mod systemd;
 mod tunnel_menu;

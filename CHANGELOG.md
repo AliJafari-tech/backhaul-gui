@@ -4,6 +4,9 @@
 
 ## Unreleased · تغییرات منتشرنشده
 
+- اعتبارسنجی پیش از راه‌اندازی و فعال‌سازی در بوت، بررسی نتیجهٔ عملیات سرویس در منو و خط فرمان و خروجی JSON برای اسکریپت‌ها.
+- Added [verified service actions](docs/OPERATIONS.md#verified-service-actions) with JSON results and locking against concurrent configuration changes.
+
 - بررسی فایل خصوصی لینک با `inspect-link` و ورود مستقیم از فایل در گزینهٔ ۳ ساخت تونل خارج، بدون نمایش توکن.
 - Added [private link inspection and import](docs/OPERATIONS.md#inspect-and-import-a-link-file), including JSON summaries and redacted errors for malformed payloads.
 

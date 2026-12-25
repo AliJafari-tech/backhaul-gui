@@ -187,13 +187,6 @@ fn manage_one(tunnel: &Tunnel) -> Result<()> {
             return Ok(());
         }
 
-        if !system::is_root() {
-            ui::error("Changing a system service requires root permissions.");
-            ui::info("Exit Jafar Tunnel and run it with sudo, then retry.");
-            ui::wait_for_enter()?;
-            continue;
-        }
-
         let action = match choice {
             1 => ServiceAction::Start,
             2 => ServiceAction::Stop,
@@ -202,9 +195,14 @@ fn manage_one(tunnel: &Tunnel) -> Result<()> {
             5 => ServiceAction::Disable,
             _ => continue,
         };
-        match systemd::operate(&tunnel.service_name, action) {
-            Ok(()) => ui::success("systemd operation completed successfully."),
-            Err(error) => ui::error(&format!("systemd operation failed: {error:#}")),
+        match crate::service_control::run(&tunnel.name, action) {
+            Ok(status) => ui::success(&format!(
+                "Verified {} (state={}, boot={})",
+                action.verb(),
+                status.active,
+                status.enabled
+            )),
+            Err(error) => ui::error(&format!("{error:#}")),
         }
         ui::wait_for_enter()?;
     }

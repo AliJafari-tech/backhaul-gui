@@ -62,6 +62,8 @@ sudo jafar-tunnel logs iran-edge --lines 100 --follow
 | Restart one service | `sudo jafar-tunnel restart iran-edge` |
 | Enable startup at boot | `sudo jafar-tunnel enable iran-edge` |
 
+On `main`, the menu and CLI verify service actions against systemd. Add `--json` to a service command for a [machine-readable result](docs/OPERATIONS.md#verified-service-actions).
+
 Doctor checks local service state, the core executable, config structure and permissions, token presence and TLS files. Exit codes are `0` for success, `1` for command errors and `2` for doctor findings. JSON reports omit tokens. Review endpoints and raw log entries before sharing.
 
 ## Back up and restore

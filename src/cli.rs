@@ -1,5 +1,5 @@
 use crate::{
-    config, diagnostics, manage_tunnels, system,
+    config, diagnostics, manage_tunnels,
     systemd::{self, ServiceAction},
     tunnels,
 };
@@ -26,8 +26,8 @@ Usage: jafar-tunnel [COMMAND]
     -b, --boot                   Current boot only
     -p, --priority LEVEL         error, warning or info and more severe entries
     --since-minutes N            Last 1-525600 minutes
-  start|stop|restart NAME        Control one managed service as root
-  enable|disable NAME            Change startup at boot as root
+  start|stop|restart NAME [--json]  Control and verify a service as root
+  enable|disable NAME [--json]   Set and verify startup at boot as root
   backup NAME [--json]           Save a private configuration snapshot as root
   backups NAME [--json]          List available snapshots as root
   restore NAME ID                Restore a snapshot after confirmation as root
@@ -130,11 +130,12 @@ pub fn run(args: &[&str]) -> Result<bool> {
             };
             manage_tunnels::restore_snapshot(&tunnels::managed(name)?, id, mode)?
         }
-        [verb @ ("start" | "stop" | "restart" | "enable" | "disable"), name] => {
-            if !system::is_root() {
-                bail!("Changing a service requires root");
-            }
-            let tunnel = tunnels::managed(name)?;
+        [verb @ ("start" | "stop" | "restart" | "enable" | "disable"), name, options @ ..] => {
+            let json = match options {
+                [] => false,
+                ["--json"] => true,
+                _ => bail!("Unexpected service options. See --help"),
+            };
             let action = match *verb {
                 "start" => ServiceAction::Start,
                 "stop" => ServiceAction::Stop,
@@ -143,11 +144,25 @@ pub fn run(args: &[&str]) -> Result<bool> {
                 "disable" => ServiceAction::Disable,
                 _ => unreachable!(),
             };
-            if matches!(action, ServiceAction::Start | ServiceAction::Restart) {
-                tunnels::validate_config(&fs::read_to_string(&tunnel.config_path)?)?;
+            let result = crate::service_control::run(name, action);
+            if json {
+                let report = match &result {
+                    Ok(state) => {
+                        serde_json::json!({"ok":true,"action":verb,"name":name,"service":state})
+                    }
+                    Err(error) => {
+                        serde_json::json!({"ok":false,"action":verb,"error":error.to_string()})
+                    }
+                };
+                println!("{report}");
+                result?;
+            } else {
+                let state = result?;
+                println!(
+                    "{name}: verified {verb} (state={}, boot={})",
+                    state.active, state.enabled
+                );
             }
-            systemd::operate(&tunnel.service_name, action)?;
-            println!("{}: {verb} completed", tunnel.service_name);
         }
         _ => bail!("Unknown command or invalid arguments. Run jafar-tunnel --help"),
     }
@@ -161,6 +176,7 @@ mod tests {
     fn invalid_commands_never_enter_menu() {
         for args in [
             &["restart"][..],
+            &["restart", "edge", "--force"],
             &["list", "extra"],
             &["suggest-port", "other"],
             &["suggest-port", "tcp", "--apply"],

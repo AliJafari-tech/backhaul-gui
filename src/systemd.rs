@@ -363,15 +363,24 @@ fn parse_status(text: &str) -> Result<UnitStatus> {
     })
 }
 
+impl ServiceAction {
+    pub fn starts_process(self) -> bool {
+        matches!(self, Self::Start | Self::Restart)
+    }
+
+    pub fn verb(self) -> &'static str {
+        match self {
+            Self::Start => "start",
+            Self::Stop => "stop",
+            Self::Restart => "restart",
+            Self::Enable => "enable",
+            Self::Disable => "disable",
+        }
+    }
+}
+
 pub fn operate(unit: &str, action: ServiceAction) -> Result<()> {
-    let verb = match action {
-        ServiceAction::Start => "start",
-        ServiceAction::Stop => "stop",
-        ServiceAction::Restart => "restart",
-        ServiceAction::Enable => "enable",
-        ServiceAction::Disable => "disable",
-    };
-    run_systemctl(&[verb, unit])
+    run_systemctl(&[action.verb(), unit])
 }
 
 fn run_systemctl(args: &[&str]) -> Result<()> {

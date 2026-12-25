@@ -121,6 +121,30 @@ sudo jafar-tunnel restore iran-edge BACKUP_ID --dry-run --json
 
 The preview reports the target role, transport, endpoint, warnings and redacted changes. `changed` compares file bytes, so formatting alone counts. Identical files return `changed: false` and an empty `changes` array. The preview does not contact systemd or write files. An invalid ID or incompatible backup returns exit code 1 with an error on stderr. Actual restoration still requires interactive confirmation.
 
+### Verified service actions
+
+<div dir="rtl">
+
+**شاخهٔ اصلی پس از نسخهٔ ۰٫۷٫۰** — منو و خط فرمان پیش از اجرای `start`، `restart` و `enable` تنظیمات را بررسی می‌کنند. اگر فایل خراب است، از خط فرمان می‌توانید سرویس را با `stop` متوقف و اجرای آن در بوت را با `disable` غیرفعال کنید.
+
+دستور زیر واقعاً سرویس را دوباره راه‌اندازی می‌کند و ممکن است ارتباط کوتاهی قطع شود. اگر نتیجه تأیید نشد، قبل از تکرار دستور وضعیت تونل و لاگ را بررسی کنید. ممکن است systemd دستور را اجرا کرده باشد.
+
+</div>
+
+```bash
+sudo jafar-tunnel restart iran-edge --json
+```
+
+**On main after v0.7.0.** The example restarts the service and can interrupt traffic. All five service commands accept `--json`. A verified result includes `ok: true`, `name`, `action` and the observed `service` state. On failure the command exits with code 1 and returns `ok: false`, `action` and `error`.
+
+| Action | Check after systemctl returns |
+| --- | --- |
+| `start`, `restart` | After one second the unit is loaded, active and running when the substate is available. |
+| `stop` | The unit is inactive. |
+| `enable`, `disable` | Persistent boot state is enabled or disabled, independently of current activity. |
+
+A failed check can mean the command ran but the resulting state could not be confirmed. Inspect `sudo jafar-tunnel status iran-edge` and recent logs before retrying. These checks cover local systemd state only. They do not verify traffic through the tunnel.
+
 ### Service diagnostics
 
 **On main after v0.7.0.** The menu, `list`, `status` and `doctor` read systemd in groups of up to 64 services. A missing service can still leave usable results for the others. If systemd is unavailable, the manager continues checking local files.
