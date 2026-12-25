@@ -213,6 +213,28 @@ The first command validates and compares without writing files or contacting sys
 
 After confirmation the manager saves a snapshot and atomically installs the replacement with mode `0600`. An active service restarts and may briefly interrupt traffic. If startup fails, the manager restores the prior file and retries the service. Inactive tunnels stay inactive. Verify both peers after any endpoint, transport or token changes.
 
+### JSON previews
+
+<div dir="rtl">
+
+**شاخهٔ اصلی پس از نسخهٔ ۰٫۷٫۰** — برای چهار دستور زیر، نام تونل و ورودی را قبل از `--dry-run --json` بنویسید. در صورت موفقیت، `ok` برابر `true` است. پیش از هر تغییر، هشدارها را هم بخوانید. اگر پیش‌نمایش شکست بخورد، برنامه با کد ۱ خارج می‌شود و دلیل خطا را در فیلد `error` می‌گذارد. برای فایلی که نامش با خط تیره شروع می‌شود، از مسیر نسبی مانند `./-server.toml` استفاده کنید.
+
+</div>
+
+```bash
+sudo jafar-tunnel apply iran-edge server.toml --dry-run --json
+sudo jafar-tunnel restore iran-edge BACKUP_ID --dry-run --json
+sudo jafar-tunnel restore-archive iran-edge /root/tunnels.tar.gz --dry-run --json
+sudo jafar-tunnel import-archive new-edge /root/tunnels.tar.gz --dry-run --json
+```
+
+**On main after v0.7.0.** Each command prints one JSON object to stdout. Capture stdout separately from stderr, including on failure. Use an existing tunnel for the first three commands. For import, choose a name present in the archive and absent locally. Prefix filenames beginning with a dash with `./`.
+
+| Exit | Result | What to check |
+| --- | --- | --- |
+| 0 | `ok: true` | Read `warnings` and review the plan. No changes were made. |
+| 1 | `ok: false` | Read `error`. For example, an unknown snapshot returns `{"ok":false,"error":"Unknown configuration backup ID"}`. |
+
 ### Snapshot automation
 
 <div dir="rtl">

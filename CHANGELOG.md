@@ -7,6 +7,9 @@
 - اعتبارسنجی پیش از راه‌اندازی و فعال‌سازی در بوت، بررسی نتیجهٔ عملیات سرویس در منو و خط فرمان و خروجی JSON برای اسکریپت‌ها.
 - Added [verified service actions](docs/OPERATIONS.md#verified-service-actions) with JSON results and locking against concurrent configuration changes.
 
+- گزارش موفقیت یا خطای پیش‌نمایش در JSON و تشخیص ورودی جاافتاده پیش از تأیید تغییرات.
+- Added [JSON preview results](docs/OPERATIONS.md#json-previews) with `ok` and structured errors. A missing input can no longer make a preview flag act as a filename.
+
 - هشدار تداخل پورت با تونل‌های دیگر پیش از تأیید ویرایش، جایگزینی یا بازیابی تنظیمات.
 - Added [port conflict warnings](docs/OPERATIONS.md#managed-port-conflicts) to the settings editor, apply, restore and archive previews, including JSON dry runs.
 

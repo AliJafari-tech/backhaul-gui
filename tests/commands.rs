@@ -330,3 +330,36 @@ fn generated_bash_completion_handles_names_options_and_files_without_services() 
         String::from_utf8_lossy(&bash.stderr)
     );
 }
+
+#[test]
+fn failed_configuration_previews_emit_one_json_error_and_never_echo_inputs() {
+    for command in ["apply", "restore", "restore-archive", "import-archive"] {
+        for args in [
+            vec![
+                command,
+                "../secret-name",
+                "private-input",
+                "--dry-run",
+                "--json",
+            ],
+            vec![command, "edge", "--dry-run", "--json"],
+            vec![command, "edge", "private-input", "--json"],
+            vec![command, "edge", "private-input", "--json", "--dry-run"],
+            vec![command, "--json"],
+        ] {
+            let output = cli(&args);
+            assert_eq!(output.status.code(), Some(1));
+            let report: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+            assert_eq!(report["ok"], false);
+            assert!(report["error"].as_str().is_some_and(|s| !s.is_empty()));
+            for stream in [&output.stdout, &output.stderr] {
+                let text = String::from_utf8_lossy(stream);
+                assert!(!text.contains("secret-name") && !text.contains("private-input"));
+            }
+        }
+        let output = cli(&[command, "edge", "--dry-run"]);
+        assert_eq!(output.status.code(), Some(1));
+        assert!(output.stdout.is_empty());
+        assert!(String::from_utf8_lossy(&output.stderr).contains("before options"));
+    }
+}

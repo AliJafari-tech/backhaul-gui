@@ -115,25 +115,17 @@ pub fn run(args: &[&str]) -> Result<bool> {
         ["backups", name] | ["backups", name, "--json"] => {
             manage_tunnels::list_snapshots(&tunnels::managed(name)?, args.len() == 3)?;
         }
-        [command @ ("apply" | "restore" | "restore-archive" | "import-archive"), name, input, options @ ..] =>
-        {
-            use manage_tunnels::{ChangeMode, ConfigSource};
-            let mode = match options {
-                [] => ChangeMode::Confirm,
-                ["--dry-run"] => ChangeMode::Preview,
-                ["--dry-run", "--json"] => ChangeMode::JsonPreview,
-                _ => bail!("Use --dry-run --json for a read-only JSON preview"),
-            };
-            if *command == "import-archive" {
-                crate::create_backhaul::import_archive::run(name, Path::new(input), mode)?;
-                return Ok(true);
+        [command @ ("apply" | "restore" | "restore-archive" | "import-archive"), args @ ..] => {
+            let result = configuration_change(command, args);
+            if let Err(error) = &result {
+                if args.contains(&"--json") {
+                    println!(
+                        "{}",
+                        serde_json::json!({"ok":false,"error":error.to_string()})
+                    );
+                }
             }
-            let source = match *command {
-                "apply" => ConfigSource::File(Path::new(input)),
-                "restore-archive" => ConfigSource::Archive(Path::new(input)),
-                _ => ConfigSource::Backup(input),
-            };
-            manage_tunnels::review_change(&tunnels::managed(name)?, source, mode)?
+            result?;
         }
         [verb @ ("start" | "stop" | "restart" | "enable" | "disable"), name, options @ ..] => {
             let json = match options {
@@ -172,6 +164,34 @@ pub fn run(args: &[&str]) -> Result<bool> {
         _ => bail!("Unknown command or invalid arguments. Run jafar-tunnel --help"),
     }
     Ok(true)
+}
+
+fn configuration_change(command: &str, args: &[&str]) -> Result<()> {
+    use manage_tunnels::{ChangeMode, ConfigSource};
+    let [name, input, options @ ..] = args else {
+        bail!("Missing tunnel name or input. See jafar-tunnel help {command}");
+    };
+    // A missing file argument must never turn a preview flag into a filename
+    // and leave the command in interactive write mode.
+    if name.starts_with('-') || input.starts_with('-') {
+        bail!("Expected a tunnel name and input before options. Prefix filenames starting with '-' with ./");
+    }
+    let mode = match options {
+        [] => ChangeMode::Confirm,
+        ["--dry-run"] => ChangeMode::Preview,
+        ["--dry-run", "--json"] => ChangeMode::JsonPreview,
+        _ => bail!("Use --dry-run --json for a read-only JSON preview"),
+    };
+    let source = match command {
+        "import-archive" => {
+            return crate::create_backhaul::import_archive::run(name, Path::new(input), mode)
+        }
+        "apply" => ConfigSource::File(Path::new(input)),
+        "restore-archive" => ConfigSource::Archive(Path::new(input)),
+        "restore" => ConfigSource::Backup(input),
+        _ => unreachable!(),
+    };
+    manage_tunnels::review_change(&tunnels::managed(name)?, source, mode)
 }
 
 #[cfg(test)]

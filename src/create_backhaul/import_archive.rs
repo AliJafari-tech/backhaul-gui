@@ -46,7 +46,7 @@ pub fn run(name: &str, archive: &Path, mode: ChangeMode) -> Result<()> {
         println!(
             "{}",
             serde_json::json!({
-                "name":name,"role":summary.role.label(),"transport":summary.transport,
+                "ok":true,"name":name,"role":summary.role.label(),"transport":summary.transport,
                 "endpoint":summary.endpoint,"unit":unit,"start":false,"enable":false,"warnings":warnings
             })
         );

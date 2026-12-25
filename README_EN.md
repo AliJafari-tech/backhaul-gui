@@ -95,7 +95,7 @@ sudo jafar-tunnel restore iran-edge BACKUP_ID --dry-run
 sudo jafar-tunnel restore iran-edge BACKUP_ID
 ```
 
-On `main`, [capture the new snapshot ID and preview a restore in JSON](docs/OPERATIONS.md#snapshot-automation). Restore accepts `--json` only with `--dry-run`.
+On `main`, [capture the new snapshot ID and preview a restore in JSON](docs/OPERATIONS.md#snapshot-automation). Restore accepts `--json` only with `--dry-run`. Check `ok` and review `warnings` or `error` in the [preview response](docs/OPERATIONS.md#json-previews).
 
 Restore saves the current file and restarts only a previously active service. If that restart fails, the manager restores the previous file and retries. Deletion requires the exact tunnel name.
 

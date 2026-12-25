@@ -744,7 +744,9 @@ pub fn review_change(tunnel: &Tunnel, source: ConfigSource<'_>, mode: ChangeMode
     let original = fs::read_to_string(&tunnel.config_path)?;
     let plan = crate::preview::ChangePlan::new(tunnel, id, &original, &contents)?;
     if mode == ChangeMode::JsonPreview {
-        println!("{}", serde_json::to_string(&plan)?);
+        let mut report = serde_json::to_value(&plan)?;
+        report["ok"] = true.into();
+        println!("{report}");
         return Ok(());
     }
     if !plan.changed {

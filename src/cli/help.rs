@@ -3,7 +3,7 @@ use anyhow::{Context, Result};
 
 // (usage, summary, additional guidance)
 type Topic = (&'static str, &'static str, &'static str);
-const PREVIEW: &str = "Use --dry-run to review without changes. Add --json only after --dry-run.\nWriting requires root and interactive confirmation.";
+const PREVIEW: &str = "Use --dry-run to review without changes. Add --json only after --dry-run. Check ok and warnings in the result.\nPrefix filenames starting with a dash with ./\nWriting requires root and interactive confirmation.";
 const SERVICE: &str = "Requires root. The command checks the resulting systemd state.";
 const GROUPS: &[(&str, &[Topic])] = &[
     ("Monitor and diagnose", &[
