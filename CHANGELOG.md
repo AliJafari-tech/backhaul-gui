@@ -7,6 +7,9 @@
 - اعتبارسنجی پیش از راه‌اندازی و فعال‌سازی در بوت، بررسی نتیجهٔ عملیات سرویس در منو و خط فرمان و خروجی JSON برای اسکریپت‌ها.
 - Added [verified service actions](docs/OPERATIONS.md#verified-service-actions) with JSON results and locking against concurrent configuration changes.
 
+- تشخیص تونل‌هایی که پس از ارتقا یا بازگشت هسته هنوز فایل اجرایی قبلی را اجرا می‌کنند.
+- Added [running core checks](docs/OPERATIONS.md#running-core) to the tunnel inventory, status and Doctor reports. No automatic restarts.
+
 - بررسی آفلاین نسخه و معماری هسته و سلامت نسخهٔ پشتیبان پیش از درخواست تأیید بازگشت.
 - Added [`core-status`](docs/OPERATIONS.md#offline-core-status) and preflight checks for the previous Backhaul binary before rollback confirmation.
 

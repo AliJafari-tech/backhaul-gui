@@ -232,7 +232,7 @@ pub fn run() -> Result<()> {
 }
 
 fn restart_guidance() {
-    ui::info("Tunnel configs are unchanged. Running services still use their loaded core.");
+    ui::info("Tunnel configs are unchanged. Run sudo jafar-tunnel status and check the CORE column for replaced binaries.");
     ui::info(
         "To apply the change, open Manage Tunnels, select each affected tunnel and choose Restart.",
     );

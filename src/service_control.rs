@@ -84,6 +84,7 @@ mod tests {
             result: None,
             restarts: None,
             memory_bytes: None,
+            main_pid: None,
         }
     }
 

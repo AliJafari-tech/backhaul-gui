@@ -17,6 +17,7 @@ pub struct UnitStatus {
     pub enabled: String,
     pub restarts: Option<u64>,
     pub memory_bytes: Option<u64>,
+    pub main_pid: Option<u32>,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -278,7 +279,7 @@ fn unit_name(path: &Path) -> Result<&str> {
 const STATUS_ARGS: [&str; 3] = [
     "show",
     "--no-pager",
-    "--property=Id,LoadState,ActiveState,SubState,Result,UnitFileState,NRestarts,MemoryCurrent",
+    "--property=Id,LoadState,ActiveState,SubState,Result,UnitFileState,NRestarts,MemoryCurrent,MainPID",
 ];
 
 pub fn unit_status(unit: &str) -> Result<UnitStatus> {
@@ -357,6 +358,9 @@ fn parse_status(text: &str) -> Result<UnitStatus> {
         result: get("Result").map(str::to_owned),
         enabled: get("UnitFileState").unwrap_or("unknown").into(),
         restarts: get("NRestarts").and_then(|v| v.parse().ok()),
+        main_pid: get("MainPID")
+            .and_then(|v| v.parse().ok())
+            .filter(|pid| *pid != 0),
         memory_bytes: get("MemoryCurrent")
             .and_then(|v| v.parse().ok())
             .filter(|v| *v != u64::MAX),
@@ -439,6 +443,19 @@ mod tests {
         assert!(super::collect_statuses(&["unit"; 130], unavailable).is_empty());
         assert_eq!(sizes, [64, 64, 2]);
         assert!(super::collect_statuses(&[], |_| panic!("empty inventory")).is_empty());
+    }
+
+    #[test]
+    fn only_accepts_positive_numeric_main_pids() {
+        for (field, expected) in [
+            ("42", Some(42)),
+            ("0", None),
+            ("../other", None),
+            ("4294967296", None),
+        ] {
+            let text = format!("LoadState=loaded\nActiveState=active\nMainPID={field}");
+            assert_eq!(super::parse_status(&text).unwrap().main_pid, expected);
+        }
     }
 
     #[test]

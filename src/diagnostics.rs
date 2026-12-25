@@ -1,7 +1,61 @@
 use crate::{config, systemd, tunnels};
 use anyhow::{bail, Context, Result};
 use serde::Serialize;
-use std::{fs, os::unix::fs::PermissionsExt, path::Path};
+use std::{
+    fs,
+    os::unix::fs::{MetadataExt, PermissionsExt},
+    path::Path,
+};
+
+/// Compare the running file identity, not a version string inferred from the disk.
+#[derive(Serialize, Debug, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum RunningCore {
+    Current,
+    Replaced,
+    Different,
+    Unknown,
+}
+
+impl RunningCore {
+    fn label(self) -> &'static str {
+        match self {
+            Self::Current => "current",
+            Self::Replaced => "replaced",
+            Self::Different => "different",
+            Self::Unknown => "-",
+        }
+    }
+
+    fn detect(service: Option<&systemd::UnitStatus>, core: &Path, proc_root: &Path) -> Self {
+        let Some(pid) = service
+            .filter(|s| s.load == "loaded" && s.active == "active")
+            .and_then(|s| s.main_pid)
+        else {
+            return Self::Unknown;
+        };
+        let exe = proc_root.join(pid.to_string()).join("exe");
+        let (Ok(installed), Ok(running)) = (fs::metadata(core), fs::metadata(&exe)) else {
+            return Self::Unknown;
+        };
+        if !installed.is_file() || !running.is_file() {
+            return Self::Unknown;
+        }
+        if (installed.dev(), installed.ino()) == (running.dev(), running.ino()) {
+            return Self::Current;
+        }
+        let Ok(target) = fs::read_link(&exe) else {
+            return Self::Unknown;
+        };
+        let mut deleted = core.as_os_str().to_owned();
+        deleted.push(" (deleted)");
+        if target.as_os_str() == deleted {
+            Self::Replaced
+        } else {
+            Self::Different
+        }
+    }
+}
 
 #[derive(Serialize, Debug)]
 pub struct Report {
@@ -11,6 +65,7 @@ pub struct Report {
     pub endpoint: Option<String>,
     pub service: Option<systemd::UnitStatus>,
     pub issues: Vec<String>,
+    pub running_core: RunningCore,
 }
 
 pub fn inspect(name: &str, path: &Path, service: Option<systemd::UnitStatus>) -> Report {
@@ -19,9 +74,19 @@ pub fn inspect(name: &str, path: &Path, service: Option<systemd::UnitStatus>) ->
         role: None,
         transport: None,
         endpoint: None,
+        running_core: RunningCore::detect(
+            service.as_ref(),
+            Path::new(config::BINARY_PATH),
+            Path::new("/proc"),
+        ),
         service,
         issues: vec![],
     };
+    match report.running_core {
+        RunningCore::Replaced => report.issues.push("running core was replaced on disk: check compatibility and restart this tunnel when ready".into()),
+        RunningCore::Different => report.issues.push("service executable differs from the installed core: review the systemd unit and update history".into()),
+        _ => {}
+    }
     if let Some(state) = &report.service {
         if state.load != "loaded" {
             report.issues.push(format!(
@@ -70,14 +135,11 @@ fn inspect_file(path: &Path, report: &mut Report) -> Result<()> {
     }
     let contents =
         fs::read_to_string(path).context("cannot read config: check permissions and encoding")?;
-    let summary = tunnels::validate_config(&contents)?;
+    let (summary, value) = tunnels::validated_document(&contents)?;
     report.issues.extend(summary.warnings);
     report.role = Some(summary.role.label());
     report.transport = Some(summary.transport.clone());
     report.endpoint = Some(summary.endpoint);
-    let value = contents
-        .parse::<toml::Table>()
-        .map_err(|_| anyhow::anyhow!("invalid config"))?;
     let section = &value[&summary.role.label().to_lowercase()];
     if section
         .get("token")
@@ -168,8 +230,8 @@ pub fn print_report(rows: &[Report], doctor: bool, json: bool) -> Result<bool> {
             println!("No managed tunnels found.");
         } else {
             println!(
-                "{:<20} {:<7} {:<8} {:<12} {:<10} {:>8} {:>9}  ENDPOINT",
-                "NAME", "ROLE", "LINK", "STATE", "BOOT", "RESTARTS", "MEMORY"
+                "{:<20} {:<7} {:<8} {:<12} {:<10} {:<9} {:>8} {:>9}  ENDPOINT",
+                "NAME", "ROLE", "LINK", "STATE", "BOOT", "CORE", "RESTARTS", "MEMORY"
             );
         }
         for r in rows {
@@ -179,12 +241,13 @@ pub fn print_report(rows: &[Report], doctor: bool, json: bool) -> Result<bool> {
                 .and_then(|s| s.memory_bytes)
                 .map(|v| format!("{:.1} MiB", v as f64 / 1048576.0));
             println!(
-                "{:<20} {:<7} {:<8} {:<12} {:<10} {:>8} {:>9}  {}",
+                "{:<20} {:<7} {:<8} {:<12} {:<10} {:<9} {:>8} {:>9}  {}",
                 r.name,
                 r.role.unwrap_or("-"),
                 r.transport.as_deref().unwrap_or("-"),
                 state.map_or("unknown", |s| &s.active),
                 state.map_or("-", |s| &s.enabled),
+                r.running_core.label(),
                 restarts.as_deref().unwrap_or("-"),
                 memory.as_deref().unwrap_or("-"),
                 r.endpoint.as_deref().unwrap_or("-")
@@ -222,7 +285,60 @@ mod tests {
             enabled: "enabled".into(),
             restarts: Some(1),
             memory_bytes: None,
+            main_pid: None,
         })
+    }
+
+    #[test]
+    fn distinguishes_installed_replaced_and_other_executables() -> Result<()> {
+        use std::os::unix::fs::symlink;
+        let temp = tempfile::tempdir()?;
+        let root = temp.path();
+        let core = root.join("core");
+        let old = root.join("core (deleted)");
+        let alias = root.join("alias");
+        fs::write(&core, "new")?;
+        fs::write(&old, "old")?;
+        fs::hard_link(&core, &alias)?;
+        for (pid, target, expected) in [
+            (20, &core, RunningCore::Current),
+            (21, &alias, RunningCore::Current),
+            (22, &old, RunningCore::Replaced),
+            (23, &root.join("other"), RunningCore::Different),
+        ] {
+            let dir = root.join(pid.to_string());
+            fs::create_dir(&dir)?;
+            if !target.exists() {
+                fs::write(target, "new")?;
+            }
+            symlink(target, dir.join("exe"))?;
+            let mut service = active().unwrap();
+            service.main_pid = Some(pid);
+            assert_eq!(RunningCore::detect(Some(&service), &core, root), expected);
+            service.active = "inactive".into();
+            assert_eq!(
+                RunningCore::detect(Some(&service), &core, root),
+                RunningCore::Unknown
+            );
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn absent_pid_or_inaccessible_proc_is_inconclusive() -> Result<()> {
+        let temp = tempfile::tempdir()?;
+        let root = temp.path();
+        let core = root.join("core");
+        fs::write(&core, "new")?;
+        let mut service = active().unwrap();
+        for pid in [None, Some(123)] {
+            service.main_pid = pid;
+            assert_eq!(
+                RunningCore::detect(Some(&service), &core, root),
+                RunningCore::Unknown
+            );
+        }
+        Ok(())
     }
 
     #[test]

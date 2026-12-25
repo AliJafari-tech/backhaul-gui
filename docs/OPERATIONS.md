@@ -122,6 +122,27 @@ sudo jafar-tunnel restore iran-edge BACKUP_ID --dry-run --json
 
 The preview reports the target role, transport, endpoint, warnings and redacted changes. `changed` compares file bytes, so formatting alone counts. Identical files return `changed: false` and an empty `changes` array. The preview does not contact systemd or write files. An invalid ID or incompatible backup returns exit code 1 with an error on stderr. Actual restoration still requires interactive confirmation.
 
+### Running core
+
+<div dir="rtl">
+
+**شاخهٔ اصلی پس از نسخهٔ ۰٫۷٫۰** — پس از ارتقا یا بازگشت هسته، دستور `sudo jafar-tunnel status` را اجرا کنید. در ستون `CORE`، مقدار `current` یعنی سرویس از فایل نصب‌شده استفاده می‌کند. مقدار `replaced` یعنی سرویس هنوز فایل قبلی را اجرا می‌کند. ابتدا سازگاری تنظیمات را بررسی کنید و در زمان مناسب فقط همان تونل را دوباره راه‌اندازی کنید. این کار ممکن است ارتباط را قطع کند.
+
+اگر `different` دیدید، مسیر اجرای سرویس را در فایل systemd بررسی کنید. خط تیره یعنی اطلاعات کافی در دسترس نیست.
+
+</div>
+
+**On main after v0.7.0.** Run `sudo jafar-tunnel status` to see which active services still use a replaced executable. For scripts, read `tunnels[].running_core` and `tunnels[].service.main_pid` from `status --json`. A missing service has no PID.
+
+| CORE | JSON | Meaning |
+| --- | --- | --- |
+| current | `current` | Linux reports the same device and inode for the running executable and installed core. |
+| replaced | `replaced` | The process still holds a deleted executable at the managed path. Review compatibility and schedule a restart. |
+| different | `different` | The process uses another executable. Review the unit and update history. |
+| - | `unknown` | The unit is inactive, the PID is missing or the executable cannot be inspected. |
+
+Doctor flags `replaced` and `different` as findings. The check compares file identity at inspection time. It cannot determine the running version number. After a planned restart, run `sudo jafar-tunnel doctor iran-edge` again, substituting your tunnel name.
+
 ### Offline core status
 
 <div dir="rtl">

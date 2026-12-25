@@ -13,7 +13,7 @@ Usage: jafar-tunnel [COMMAND]
   addresses [--public] [--json]  List local IPs, optionally query public IPv4
   suggest-port tcp|udp [--json]  Suggest a server listen port from 31460
   list [--json]                  List managed tunnels
-  status [NAME] [--json]         Show systemd state, memory and restarts
+  status [NAME] [--json]         Show service state, loaded core, memory and restarts
   doctor [NAME] [--json]         Check core, settings, permissions and services
   core-status [--json]           Check installed Backhaul and rollback offline
   validate FILE [--json]         Check a local Backhaul TOML without installing
