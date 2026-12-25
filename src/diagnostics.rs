@@ -58,6 +58,7 @@ fn inspect_file(path: &Path, report: &mut Report) -> Result<()> {
     let contents =
         fs::read_to_string(path).context("cannot read config: check permissions and encoding")?;
     let summary = tunnels::validate_config(&contents)?;
+    report.issues.extend(summary.warnings);
     report.role = Some(summary.role.label());
     report.transport = Some(summary.transport.clone());
     report.endpoint = Some(summary.endpoint);

@@ -62,6 +62,16 @@ The default core repository is [Musixal/Backhaul](https://github.com/Musixal/Bac
 
 For an offline Kharej install, transfer the private client bundle listed above and follow the shell commands on this page. Install the shared core first. The bundle contains the original client config and a systemd installer.
 
+### Configuration checks
+
+<div dir="rtl">
+
+**شاخهٔ اصلی، پس از نسخهٔ ۰٫۷٫۰** — دستور `jafar-tunnel validate ./client.toml --json` فایل را بدون نصب یا تماس با systemd بررسی می‌کند. اگر مقدار عددی مثل `connection_pool` داخل گیومه باشد، نوع داده اشتباه است. در **Edit settings** مقدار را دوباره به صورت عدد وارد کنید. اگر فیلدی به نقش دیگر تعلق داشته باشد یا هسته از مقدار پیش‌فرض استفاده کند، برنامه هشدار می‌دهد.
+
+</div>
+
+On main after v0.7.0, `validate FILE --json` checks known field types against the [Backhaul v0.7.2 schema](https://github.com/Musixal/Backhaul/blob/v0.7.2/config/config.go). Exit 1 and `valid: false` indicate invalid or unreadable input. Warnings about misplaced fields and [upstream defaults](https://github.com/Musixal/Backhaul/blob/v0.7.2/cmd/defaults.go) keep validation at exit 0. Doctor includes these warnings in its findings. Unknown extension fields are preserved. In the numbered editor, enter 0 for `web_port` to turn it off.
+
 ### Journal filters
 
 <div dir="rtl">

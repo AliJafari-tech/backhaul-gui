@@ -218,6 +218,9 @@ fn edit_tunnel(tunnel: &Tunnel) -> Result<()> {
         summary.role.label(),
         summary.transport
     ));
+    for warning in &summary.warnings {
+        ui::warning(warning);
+    }
     for change in crate::preview::changes(&original, &contents, &summary) {
         ui::info(&change);
     }
@@ -340,7 +343,7 @@ fn edit_config_menu(tunnel: &Tunnel, original: &str) -> Result<Option<String>> {
         let Some(key) = keys.get(choice - 1) else {
             continue;
         };
-        if update_config_field(table, key)? {
+        if update_config_field(tunnel.role, table, key)? {
             changed = true;
         }
     }
@@ -437,13 +440,19 @@ fn display_config_value(key: &str, value: &toml::Value) -> String {
     }
 }
 
-fn update_config_field(table: &mut toml::Table, key: &str) -> Result<bool> {
+fn update_config_field(
+    role: tunnels::TunnelRole,
+    table: &mut toml::Table,
+    key: &str,
+) -> Result<bool> {
     let old_value = table
         .get(key)
         .cloned()
         .unwrap_or_else(|| toml::Value::Array(Vec::new()));
     println!("Current value: {}", display_config_value(key, &old_value));
-    let prompt = if key == "ports" {
+    let prompt = if key == "web_port" {
+        "Web port (0 disables, Enter keeps current): "
+    } else if key == "ports" {
         "New comma-separated ports (Enter clears, 0 cancels): "
     } else if key == "token" {
         "New secret token (Enter keeps current, 0 cancels): "
@@ -460,7 +469,7 @@ fn update_config_field(table: &mut toml::Table, key: &str) -> Result<bool> {
         }
         return Ok(false);
     }
-    if input == "0" {
+    if input == "0" && key != "web_port" {
         return Ok(false);
     }
 
@@ -485,34 +494,10 @@ fn update_config_field(table: &mut toml::Table, key: &str) -> Result<bool> {
         }
         toml::Value::Array(ports)
     } else {
-        match old_value {
-            toml::Value::String(_) => toml::Value::String(input),
-            toml::Value::Integer(_) => match input.parse::<i64>() {
-                Ok(value) => toml::Value::Integer(value),
-                Err(_) => {
-                    ui::error("Enter a whole number.");
-                    ui::wait_for_enter()?;
-                    return Ok(false);
-                }
-            },
-            toml::Value::Float(_) => match input.parse::<f64>() {
-                Ok(value) => toml::Value::Float(value),
-                Err(_) => {
-                    ui::error("Enter a valid number.");
-                    ui::wait_for_enter()?;
-                    return Ok(false);
-                }
-            },
-            toml::Value::Boolean(_) => match input.parse::<bool>() {
-                Ok(value) => toml::Value::Boolean(value),
-                Err(_) => {
-                    ui::error("Enter true or false.");
-                    ui::wait_for_enter()?;
-                    return Ok(false);
-                }
-            },
-            _ => {
-                ui::error("This configuration value cannot be edited in the numbered menu.");
+        match crate::schema::scalar(role, key, &old_value, &input) {
+            Ok(value) => value,
+            Err(error) => {
+                ui::error(&error.to_string());
                 ui::wait_for_enter()?;
                 return Ok(false);
             }
@@ -745,6 +730,9 @@ pub fn restore_snapshot(tunnel: &Tunnel, id: &str, dry_run: bool) -> Result<()> 
         summary.transport,
         summary.endpoint
     );
+    for warning in &summary.warnings {
+        ui::warning(warning);
+    }
     for change in crate::preview::changes(&original, &contents, &summary) {
         ui::info(&change);
     }

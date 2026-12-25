@@ -9,6 +9,7 @@ mod logs;
 mod manage_tunnels;
 mod menu;
 mod preview;
+mod schema;
 mod system;
 mod systemd;
 mod tunnel_menu;

@@ -96,3 +96,31 @@ echo 8.8.8.8"#,
         );
     }
 }
+
+#[test]
+fn validation_json_distinguishes_warnings_from_errors_without_leaking_input() {
+    let file = tempfile::NamedTempFile::new().unwrap();
+    let path = file.path().to_str().unwrap();
+    let base = "[client]\nremote_addr='host:31460'\ntransport='tcp'\ntoken='very-secret'\n";
+    for (field, valid) in [
+        ("connection_pool=0", true),
+        ("heartbeat=40", true),
+        ("connection_pool='very-secret'", false),
+        ("web_port=65536", false),
+        ("bad='very-secret", false),
+    ] {
+        fs::write(path, format!("{base}{field}")).unwrap();
+        let result = cli(&["validate", path, "--json"]);
+        assert_eq!(result.status.code(), Some(if valid { 0 } else { 1 }));
+        for data in [&result.stdout, &result.stderr] {
+            assert!(!String::from_utf8_lossy(data).contains("very-secret"));
+        }
+        let data: serde_json::Value = serde_json::from_slice(&result.stdout).unwrap();
+        assert_eq!(data["valid"], valid);
+        if valid {
+            assert_eq!(data["warnings"].as_array().unwrap().len(), 1);
+        } else {
+            assert!(data["error"].is_string());
+        }
+    }
+}

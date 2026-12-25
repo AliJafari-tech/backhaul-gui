@@ -4,6 +4,8 @@
 
 ## Unreleased · تغییرات منتشرنشده
 
+- اعتبارسنجی نوع تنظیمات هر نقش، خروجی JSON و امکان اصلاح مقادیر با نوع اشتباه در ویرایشگر.
+- Added role-aware Backhaul field validation, default-value warnings and `validate FILE --json`.
 - فیلتر لاگ‌ها بر اساس بوت فعلی، سطح اهمیت یا بازهٔ زمانی از منوی هر تونل و خط فرمان.
 - Added journal filters for the current boot, severity and recent minutes. See [log filters](docs/OPERATIONS.md#journal-filters).
 

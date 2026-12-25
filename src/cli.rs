@@ -14,7 +14,7 @@ Usage: jafar-tunnel [COMMAND]
   list [--json]                  List managed tunnels
   status [NAME] [--json]         Show systemd state, memory and restarts
   doctor [NAME] [--json]         Check core, settings, permissions and services
-  validate FILE                  Check a local Backhaul TOML without installing
+  validate FILE [--json]         Check a local Backhaul TOML without installing
   logs NAME [options]            Read the journal for a managed tunnel
     -n, --lines N                Last 1-10000 entries (default 50)
     -f, --follow                 Follow new entries until Ctrl+C
@@ -40,14 +40,30 @@ pub fn run(args: &[&str]) -> Result<bool> {
         ["addresses", "--json"] => crate::addresses::display(false, true)?,
         ["addresses", "--public"] => crate::addresses::display(true, false)?,
         ["addresses", "--public", "--json"] => crate::addresses::display(true, true)?,
-        ["validate", file] => {
-            let summary =
-                tunnels::validate_config(&fs::read_to_string(file).context("Cannot read config")?)?;
-            println!(
-                "Valid {} settings ({})",
-                summary.role.label(),
-                summary.transport
-            );
+        ["validate", file] | ["validate", file, "--json"] => {
+            let result = fs::read_to_string(file)
+                .context("Cannot read config")
+                .and_then(|data| tunnels::validate_config(&data));
+            if args.len() == 3 {
+                let report = match &result {
+                    Ok(summary) => {
+                        serde_json::json!({"valid":true,"role":summary.role.label(),"transport":summary.transport,"endpoint":summary.endpoint,"warnings":summary.warnings})
+                    }
+                    Err(error) => serde_json::json!({"valid":false,"error":error.to_string()}),
+                };
+                println!("{report}");
+                result?;
+            } else {
+                let summary = result?;
+                println!(
+                    "Valid {} settings ({})",
+                    summary.role.label(),
+                    summary.transport
+                );
+                for warning in summary.warnings {
+                    println!("Warning: {warning}");
+                }
+            }
         }
         [command @ ("list" | "status" | "doctor"), options @ ..] => {
             let (options, json) = match options.strip_suffix(&["--json"]) {

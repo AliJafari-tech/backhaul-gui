@@ -20,6 +20,7 @@ pub struct ConfigSummary {
     pub role: TunnelRole,
     pub transport: String,
     pub endpoint: String,
+    pub warnings: Vec<String>,
 }
 
 impl Tunnel {
@@ -96,9 +97,7 @@ pub fn validate_config(contents: &str) -> anyhow::Result<ConfigSummary> {
     {
         anyhow::bail!("{address_key} must be host:port or [IPv6]:port (1-65535)");
     }
-    if section.get("token").is_some_and(|v| !v.is_str()) {
-        anyhow::bail!("token must be a string");
-    }
+    let warnings = crate::schema::check(role, section.as_table().context("Invalid role table")?)?;
     let transport = section
         .get("transport")
         .and_then(toml::Value::as_str)
@@ -111,28 +110,19 @@ pub fn validate_config(contents: &str) -> anyhow::Result<ConfigSummary> {
         .ok_or_else(|| anyhow::anyhow!("transport must be a supported Backhaul transport"))?
         .to_owned();
 
-    if role == TunnelRole::Server {
-        if let Some(ports) = section.get("ports") {
-            let valid = ports
-                .as_array()
-                .is_some_and(|ports| ports.iter().all(toml::Value::is_str));
-            if !valid {
-                anyhow::bail!("server ports must be an array of strings");
-            }
-        }
-        if matches!(transport.as_str(), "wss" | "wssmux") {
-            for key in ["tls_cert", "tls_key"] {
-                if section
-                    .get(key)
-                    .and_then(toml::Value::as_str)
-                    .is_none_or(|path| path.trim().is_empty())
-                {
-                    anyhow::bail!("{key} must be set for server transport {transport}");
-                }
+    if role == TunnelRole::Server && matches!(transport.as_str(), "wss" | "wssmux") {
+        for key in ["tls_cert", "tls_key"] {
+            if section
+                .get(key)
+                .and_then(toml::Value::as_str)
+                .is_none_or(|path| path.trim().is_empty())
+            {
+                anyhow::bail!("{key} must be set for server transport {transport}");
             }
         }
     }
     Ok(ConfigSummary {
+        warnings,
         role,
         transport,
         endpoint: endpoint.to_owned(),
