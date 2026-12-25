@@ -282,6 +282,22 @@ const STATUS_ARGS: [&str; 3] = [
     "--property=Id,LoadState,ActiveState,SubState,Result,UnitFileState,NRestarts,MemoryCurrent,MainPID",
 ];
 
+/// A missing unit may return a nonzero status. Require explicit evidence of absence.
+pub fn require_absent(unit: &str) -> Result<()> {
+    let mut args = STATUS_ARGS.to_vec();
+    args.push(unit);
+    let output = run_output(&args)?;
+    check_absent(&String::from_utf8_lossy(&output.stdout))
+}
+
+fn check_absent(text: &str) -> Result<()> {
+    let status = parse_status(text).context("Cannot verify that the systemd unit is absent")?;
+    if status.load != "not-found" || status.active != "inactive" || status.main_pid.is_some() {
+        bail!("systemd already knows this unit or it is still running");
+    }
+    Ok(())
+}
+
 pub fn unit_status(unit: &str) -> Result<UnitStatus> {
     let mut args = STATUS_ARGS.to_vec();
     args.push(unit);
@@ -443,6 +459,21 @@ mod tests {
         assert!(super::collect_statuses(&["unit"; 130], unavailable).is_empty());
         assert_eq!(sizes, [64, 64, 2]);
         assert!(super::collect_statuses(&[], |_| panic!("empty inventory")).is_empty());
+    }
+
+    #[test]
+    fn import_requires_explicit_absent_and_inactive_status() {
+        assert!(
+            super::check_absent("LoadState=not-found\nActiveState=inactive\nMainPID=0").is_ok()
+        );
+        for text in [
+            "",
+            "LoadState=loaded\nActiveState=inactive",
+            "LoadState=not-found\nActiveState=active",
+            "LoadState=not-found\nActiveState=inactive\nMainPID=7",
+        ] {
+            assert!(super::check_absent(text).is_err());
+        }
     }
 
     #[test]

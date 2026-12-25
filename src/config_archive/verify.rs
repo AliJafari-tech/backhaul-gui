@@ -149,13 +149,17 @@ pub fn run(path: &Path, json: bool) -> Result<bool> {
         .map(|e| &e.name)
         .collect();
     let count = entries.len();
+    let names: Vec<_> = entries.iter().map(|entry| &entry.name).collect();
     if json {
         println!(
             "{}",
-            serde_json::json!({"verified":true,"count":count,"invalid":invalid})
+            serde_json::json!({"verified":true,"count":count,"names":names,"invalid":invalid})
         );
     } else {
         println!("Verified sizes and SHA-256 for {count} configurations.");
+        for name in names {
+            println!("  {name}");
+        }
         for name in &invalid {
             println!("Warning: {name} failed current configuration validation.");
         }

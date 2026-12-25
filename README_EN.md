@@ -81,6 +81,8 @@ Before recovery, run `sudo jafar-tunnel verify-backup /root/tunnels.tar.gz` to [
 
 To [restore one existing tunnel from the archive](docs/OPERATIONS.md#restore-one-tunnel-from-an-archive), choose **Backups → 4** and review the changes before confirming.
 
+For a deleted tunnel or a fresh host, [`import-archive`](docs/OPERATIONS.md#recreate-a-missing-tunnel) creates a stopped service with boot startup disabled.
+
 Select a tunnel under **Manage Tunnels → Backups** or use these commands. Replace `BACKUP_ID` with the full string ID returned by the listing. Preview changes before confirming.
 
 ```bash

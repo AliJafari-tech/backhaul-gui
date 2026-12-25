@@ -92,6 +92,8 @@ sudo jafar-tunnel logs iran-edge --lines 100 --follow
 
 برای [بازیابی یک تونل از آرشیو](docs/OPERATIONS.md#restore-one-tunnel-from-an-archive)، در **Backups → ۴** فایل پشتیبان را انتخاب کنید. ابتدا پیش‌نمایش را بررسی کنید. فقط تنظیمات همان تونل جایگزین می‌شود.
 
+اگر تونل حذف شده یا به میزبان تازه منتقل می‌شود، از [`import-archive`](docs/OPERATIONS.md#recreate-a-missing-tunnel) استفاده کنید. سرویس جدید تا زمان بررسی تنظیمات، متوقف و در بوت غیرفعال می‌ماند.
+
 در **Manage Tunnels** تونل را انتخاب کنید و وارد **Backups** شوید. در خط فرمان، مقدار کامل `id` را از فهرست پشتیبان‌ها به‌جای `BACKUP_ID` قرار دهید. ابتدا تغییرات را با `--dry-run` ببینید.
 
 </div>

@@ -124,7 +124,7 @@ sudo tar -tzf /root/tunnels.tar.gz
 
 The command does not query systemd or restart tunnels. It excludes executables, unit files, client bundles, older snapshots and external TLS files. A successful JSON receipt includes `count`, `created_unix` and `invalid`. Invalid TOML is preserved byte for byte. Empty inventories, unreadable files, unexpected TOML names, symlinks or an existing destination prevent publication.
 
-For recovery, [preview one tunnel directly from the archive](#restore-one-tunnel-from-an-archive). The archive does not recreate missing services.
+For recovery, [preview one tunnel directly from the archive](#restore-one-tunnel-from-an-archive). For a missing service, use [import-archive](#recreate-a-missing-tunnel).
 
 ### Verify a portable backup
 
@@ -168,6 +168,29 @@ sudo jafar-tunnel restore-archive iran-edge /root/tunnels.tar.gz
 **On main after v0.7.0.** Use a trusted `backup-all` archive. The manager reads it once per command, checks every member and retains only the selected TOML for review. A checksum failure anywhere blocks recovery. An unrelated configuration that was already invalid at backup time can remain in an intact archive. The selected configuration must pass validation and match the existing tunnel name and role.
 
 Preview mode does not contact systemd or write files. Omit `--json` for text. Actual replacement requires confirmation and saves the previous configuration as a private snapshot. An active tunnel restarts with recovery on startup failure. Inactive tunnels remain stopped. Identical configurations cause no changes. The command leaves the archive and other tunnels untouched and does not recreate deleted services.
+
+### Recreate a missing tunnel
+
+<div dir="rtl">
+
+**شاخهٔ اصلی پس از نسخهٔ ۰٫۷٫۰** — برای انتقال یک تونل به میزبان جدید یا بازسازی تونل حذف‌شده، نام دقیق آن را از خروجی `verify-backup` بردارید. دستور دوم فقط پیش‌نمایش می‌دهد. دستور سوم پس از وارد کردن نام دقیق، تنظیمات را بازیابی و فایل سرویس جدید را ایجاد می‌کند. اگر تنظیمات، سرویس یا بستهٔ کلاینت با همان نام وجود داشته باشد، وارد کردن متوقف می‌شود.
+
+سرویس پس از وارد کردن متوقف است و هنگام بوت اجرا نمی‌شود. ابتدا هسته، پورت‌ها، نشانی‌ها، توکن دو سمت و فایل‌های TLS را بررسی کنید. گزارش غیرفعال بودن سرویس در این مرحله طبیعی است.
+
+</div>
+
+```bash
+sudo jafar-tunnel verify-backup /root/tunnels.tar.gz --json
+sudo jafar-tunnel import-archive iran-edge /root/tunnels.tar.gz --dry-run --json
+sudo jafar-tunnel import-archive iran-edge /root/tunnels.tar.gz
+sudo jafar-tunnel doctor iran-edge
+```
+
+**On main after v0.7.0.** Choose an exact name from `names` in the verification report. Use only a trusted archive. A new tunnel needs a valid configuration with an explicit nonempty token. The preview checks the archive and local paths without writing files or querying systemd. The actual import requires typing the name and checks that systemd has no existing unit before proceeding.
+
+The manager writes the private TOML and generates its own unit file. It reloads systemd and verifies that the new service is **inactive and disabled**. It does not import executable files, client bundles or external TLS files. A failed reload or status check triggers cleanup of the newly created files.
+
+Doctor will report an inactive service at this point. Check local addresses, port conflicts, the shared core, TLS paths and peer settings. When ready, use `sudo jafar-tunnel start iran-edge` and optionally `sudo jafar-tunnel enable iran-edge`. For an existing tunnel, use [restore-archive](#restore-one-tunnel-from-an-archive).
 
 ### Apply a local configuration
 

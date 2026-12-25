@@ -36,6 +36,7 @@ Usage: jafar-tunnel [COMMAND]
   backup NAME [--json]           Save a private configuration snapshot as root
   backups NAME [--json]          List available snapshots as root
   apply NAME FILE [--dry-run [--json]]  Review a replacement TOML as root
+  import-archive NAME FILE [--dry-run [--json]]  Recreate a missing tunnel stopped
   restore-archive NAME FILE [--dry-run [--json]]  Restore one existing tunnel
   restore NAME ID                Restore a snapshot after confirmation as root
   restore NAME ID --dry-run [--json]  Preview only as root
@@ -148,7 +149,8 @@ pub fn run(args: &[&str]) -> Result<bool> {
         ["backups", name] | ["backups", name, "--json"] => {
             manage_tunnels::list_snapshots(&tunnels::managed(name)?, args.len() == 3)?;
         }
-        [command @ ("apply" | "restore" | "restore-archive"), name, input, options @ ..] => {
+        [command @ ("apply" | "restore" | "restore-archive" | "import-archive"), name, input, options @ ..] =>
+        {
             use manage_tunnels::{ChangeMode, ConfigSource};
             let mode = match options {
                 [] => ChangeMode::Confirm,
@@ -156,6 +158,10 @@ pub fn run(args: &[&str]) -> Result<bool> {
                 ["--dry-run", "--json"] => ChangeMode::JsonPreview,
                 _ => bail!("Use --dry-run --json for a read-only JSON preview"),
             };
+            if *command == "import-archive" {
+                crate::create_backhaul::import_archive::run(name, Path::new(input), mode)?;
+                return Ok(true);
+            }
             let source = match *command {
                 "apply" => ConfigSource::File(Path::new(input)),
                 "restore-archive" => ConfigSource::Archive(Path::new(input)),
@@ -215,6 +221,7 @@ mod tests {
             &["suggest-port", "tcp", "--apply"],
             &["doctor", "../bad"],
             &["logs", "--all"],
+            &["import-archive", "edge", "archive", "--yes"],
             &["restore-archive", "edge", "archive", "--json"],
             &["apply", "edge", "candidate", "--json"],
             &["apply", "edge", "candidate", "--yes"],
