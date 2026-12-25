@@ -71,11 +71,13 @@ On `main`, the menu and CLI verify service actions against systemd. Add `--json`
 
 After a core update on `main`, check the [CORE column](docs/OPERATIONS.md#running-core) with `sudo jafar-tunnel status`. A `replaced` service still runs the executable that was replaced on disk.
 
-Doctor checks local service state, the core executable, config structure and permissions, token presence and TLS files. On `main` it also identifies [port conflicts across tunnels](docs/OPERATIONS.md#managed-port-conflicts). Exit codes are `0` for success, `1` for command errors and `2` for findings from `doctor`, `core-status` or `check-pair`. JSON reports omit tokens. Review endpoints and raw log entries before sharing.
+Doctor checks local service state, the core executable, config structure and permissions, token presence and TLS files. On `main` it also identifies [port conflicts across tunnels](docs/OPERATIONS.md#managed-port-conflicts). Exit codes are `0` for success, `1` for command errors and `2` for findings from `doctor`, `core-status`, `verify-backup` or `check-pair`. JSON reports omit tokens. Review endpoints and raw log entries before sharing.
 
 ## Back up and restore
 
 On `main`, use `sudo jafar-tunnel backup-all /root/tunnels.tar.gz` to [save all managed configurations](docs/OPERATIONS.md#portable-configuration-backups) in one private archive. It contains tokens and is unencrypted.
+
+Before recovery, run `sudo jafar-tunnel verify-backup /root/tunnels.tar.gz` to [check archive integrity and configuration validity](docs/OPERATIONS.md#verify-a-portable-backup) without extraction.
 
 Select a tunnel under **Manage Tunnels → Backups** or use these commands. Replace `BACKUP_ID` with the full string ID returned by the listing. Preview changes before confirming.
 

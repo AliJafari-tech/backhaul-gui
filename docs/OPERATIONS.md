@@ -126,6 +126,30 @@ The command does not query systemd or restart tunnels. It excludes executables, 
 
 For recovery, unpack your trusted archive into an empty private directory, check each configuration and use [apply](#apply-a-local-configuration) to preview replacements for existing tunnels. The archive does not recreate missing services.
 
+### Verify a portable backup
+
+<div dir="rtl">
+
+**شاخهٔ اصلی پس از نسخهٔ ۰٫۷٫۰** — پس از انتقال پشتیبان، دستور زیر را اجرا کنید. برنامه بدون استخراج فایل‌ها، ساختار آرشیو، اندازه و SHA-256 هر فایل را با فهرست داخلی تطبیق می‌دهد و تنظیمات را با نسخهٔ فعلی مدیر دوباره بررسی می‌کند.
+
+اگر `verified` برابر `true` است ولی فهرست `invalid` خالی نیست، خود آرشیو سالم است ولی برخی تنظیمات نیاز به اصلاح دارند. بررسی موفق اصالت فرستنده را تأیید نمی‌کند. فقط از پشتیبان مورد اعتماد استفاده کنید.
+
+</div>
+
+```bash
+sudo jafar-tunnel verify-backup /root/tunnels.tar.gz --json
+```
+
+**On main after v0.7.0.** Use a regular file created by `backup-all`. Read access suffices. The check runs offline, writes no files and does not contact systemd. Omit `--json` for text. Both commands support up to 10,000 configurations, 16 MiB per file and 256 MiB of configuration data in total.
+
+| Exit | Result |
+| --- | --- |
+| 0 | Integrity checks passed and all configs passed current validation. |
+| 1 | Verification failed. Check the error and obtain a fresh copy before recovery. |
+| 2 | Integrity checks passed. Review the tunnel names in `invalid` before applying any settings. |
+
+The manager checks the gzip trailer, expected archive members, private file modes, byte counts and per-file SHA-256 values. A matching manifest cannot authenticate an archive because anyone who can replace the archive can also replace its manifest.
+
 ### Apply a local configuration
 
 <div dir="rtl">

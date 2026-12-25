@@ -1,8 +1,10 @@
 //! Portable copies of managed TOML files, including damaged configs for recovery.
+pub mod verify;
+
 use crate::{config, system, systemd, tunnels};
 use anyhow::{ensure, Context, Result};
 use flate2::{write::GzEncoder, Compression};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
     fs::{self, OpenOptions},
@@ -14,7 +16,11 @@ use std::{
 use tar::{Builder, Header};
 use tempfile::NamedTempFile;
 
-#[derive(Serialize)]
+const MAX_CONFIGS: usize = 10_000;
+const MAX_FILE: u64 = 16 * 1024 * 1024;
+const MAX_TOTAL: u64 = 256 * 1024 * 1024;
+
+#[derive(Serialize, Deserialize)]
 struct Entry {
     name: String,
     sha256: String,
@@ -22,12 +28,24 @@ struct Entry {
     valid: bool,
 }
 
-#[derive(Serialize)]
+#[derive(Serialize, Deserialize)]
 struct Manifest {
     format: u8,
-    manager: &'static str,
+    manager: String,
     created_unix: u64,
     configs: Vec<Entry>,
+}
+
+impl Entry {
+    fn from_bytes(name: String, bytes: &[u8]) -> Self {
+        Self {
+            name,
+            sha256: format!("{:x}", Sha256::digest(bytes)),
+            bytes: bytes.len(),
+            valid: std::str::from_utf8(bytes)
+                .is_ok_and(|text| tunnels::validate_config(text).is_ok()),
+        }
+    }
 }
 
 fn append(archive: &mut Builder<impl Write>, name: &str, data: &[u8]) -> Result<()> {
@@ -67,6 +85,10 @@ fn create(configs: &Path, destination: &Path) -> Result<Manifest> {
             entry.file_type()?.is_file(),
             "Expected a regular config for {name}"
         );
+        ensure!(
+            names.len() < MAX_CONFIGS,
+            "Too many configurations for a portable archive"
+        );
         names.push(name.to_owned());
     }
     ensure!(!names.is_empty(), "No managed configs to back up");
@@ -79,13 +101,14 @@ fn create(configs: &Path, destination: &Path) -> Result<Manifest> {
     let mut archive = Builder::new(GzEncoder::new(staged.as_file_mut(), Compression::default()));
     let mut manifest = Manifest {
         format: 1,
-        manager: env!("CARGO_PKG_VERSION"),
+        manager: env!("CARGO_PKG_VERSION").into(),
         created_unix: SystemTime::now().duration_since(UNIX_EPOCH)?.as_secs(),
         configs: Vec::with_capacity(names.len()),
     };
+    let mut total = 0;
     for name in names {
         let path = configs.join(format!("{name}.toml"));
-        let mut file = OpenOptions::new()
+        let file = OpenOptions::new()
             .read(true)
             .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK | libc::O_NOCTTY)
             .open(path)
@@ -95,15 +118,14 @@ fn create(configs: &Path, destination: &Path) -> Result<Manifest> {
             "Expected a regular config for {name}"
         );
         let mut bytes = Vec::new();
-        file.read_to_end(&mut bytes)?;
+        file.take(MAX_FILE + 1).read_to_end(&mut bytes)?;
+        total += bytes.len() as u64;
+        ensure!(
+            bytes.len() as u64 <= MAX_FILE && total <= MAX_TOTAL,
+            "Backup exceeds 16 MiB per file or 256 MiB total"
+        );
         append(&mut archive, &format!("configs/{name}.toml"), &bytes)?;
-        manifest.configs.push(Entry {
-            name,
-            sha256: format!("{:x}", Sha256::digest(&bytes)),
-            bytes: bytes.len(),
-            valid: std::str::from_utf8(&bytes)
-                .is_ok_and(|text| tunnels::validate_config(text).is_ok()),
-        });
+        manifest.configs.push(Entry::from_bytes(name, &bytes));
     }
     append(
         &mut archive,
