@@ -10,6 +10,7 @@ mod listen_ports;
 mod logs;
 mod manage_tunnels;
 mod menu;
+mod pair;
 mod preview;
 mod schema;
 mod service_control;

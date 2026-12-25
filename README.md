@@ -70,6 +70,7 @@ sudo jafar-tunnel logs iran-edge --lines 100 --follow
 | وضعیت، حافظه و ری‌استارت‌های خودکار | `sudo jafar-tunnel status iran-edge --json` |
 | بررسی همهٔ تونل‌ها | `sudo jafar-tunnel doctor --json` |
 | بررسی فایل بدون نصب | `jafar-tunnel validate ./client.toml` |
+| [تطبیق دو سمت تونل](docs/OPERATIONS.md#offline-peer-checks) (فعلاً روی `main`) | `jafar-tunnel check-pair server.toml client.toml` |
 | راه‌اندازی مجدد یک تونل | `sudo jafar-tunnel restart iran-edge` |
 | اجرای خودکار در بوت | `sudo jafar-tunnel enable iran-edge` |
 

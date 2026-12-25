@@ -7,6 +7,9 @@
 - اعتبارسنجی پیش از راه‌اندازی و فعال‌سازی در بوت، بررسی نتیجهٔ عملیات سرویس در منو و خط فرمان و خروجی JSON برای اسکریپت‌ها.
 - Added [verified service actions](docs/OPERATIONS.md#verified-service-actions) with JSON results and locking against concurrent configuration changes.
 
+- مقایسهٔ آفلاین تنظیمات ایران با تنظیمات خارج یا فایل لینک برای تشخیص اختلاف توکن، نوع انتقال و نسخهٔ مالتی‌پلکس.
+- Added [`check-pair`](docs/OPERATIONS.md#offline-peer-checks) for two TOML files or a server TOML and a private setup link. Reports omit credentials and endpoints.
+
 - بررسی فایل خصوصی لینک با `inspect-link` و ورود مستقیم از فایل در گزینهٔ ۳ ساخت تونل خارج، بدون نمایش توکن.
 - Added [private link inspection and import](docs/OPERATIONS.md#inspect-and-import-a-link-file), including JSON summaries and redacted errors for malformed payloads.
 

@@ -70,6 +70,11 @@ pub(crate) fn role_from_config(contents: &str) -> Option<TunnelRole> {
 }
 
 pub fn validate_config(contents: &str) -> anyhow::Result<ConfigSummary> {
+    validated_document(contents).map(|(summary, _)| summary)
+}
+
+/// The document can contain credentials. Only the summary is suitable for display.
+pub(crate) fn validated_document(contents: &str) -> Result<(ConfigSummary, toml::Value)> {
     let value: toml::Value = contents
         .parse()
         .map_err(|_: toml::de::Error| anyhow::anyhow!("Invalid TOML syntax"))?;
@@ -121,12 +126,15 @@ pub fn validate_config(contents: &str) -> anyhow::Result<ConfigSummary> {
             }
         }
     }
-    Ok(ConfigSummary {
-        warnings,
-        role,
-        transport,
-        endpoint: endpoint.to_owned(),
-    })
+    Ok((
+        ConfigSummary {
+            warnings,
+            role,
+            transport,
+            endpoint: endpoint.to_owned(),
+        },
+        value,
+    ))
 }
 
 impl TunnelRole {

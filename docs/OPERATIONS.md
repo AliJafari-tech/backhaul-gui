@@ -121,6 +121,27 @@ sudo jafar-tunnel restore iran-edge BACKUP_ID --dry-run --json
 
 The preview reports the target role, transport, endpoint, warnings and redacted changes. `changed` compares file bytes, so formatting alone counts. Identical files return `changed: false` and an empty `changes` array. The preview does not contact systemd or write files. An invalid ID or incompatible backup returns exit code 1 with an error on stderr. Actual restoration still requires interactive confirmation.
 
+### Offline peer checks
+
+<div dir="rtl">
+
+**شاخهٔ اصلی پس از نسخهٔ ۰٫۷٫۰** — اگر دو سرویس فعال‌اند ولی ارتباط برقرار نمی‌شود، تنظیمات ایران و خارج را با دستور اول مقایسه کنید. اگر فقط فایل لینک را دارید، دستور دوم تنظیماتی را که از لینک ساخته می‌شوند با فایل فعلی ایران تطبیق می‌دهد. هر دو فایل باید روی همان دستگاه و در مسیر خصوصی باشند. برای بررسی لینک لازم نیست فایل سرور را به خارج بفرستید.
+
+نبود توکن صریح، ناهماهنگی توکن، نوع انتقال یا نسخهٔ مؤثر `mux_version` در انتقال‌های مالتی‌پلکس خطا محسوب می‌شود. اختلاف پورت فقط هشدار می‌دهد چون ممکن است پورت بیرونی با پورت شنود فرق کند. دستورها فایل یا سرویس را تغییر نمی‌دهند.
+
+</div>
+
+```bash
+jafar-tunnel check-pair server.toml client.toml
+sudo jafar-tunnel check-pair /opt/jafar-tunnel/configs/iran-edge.toml --link /root/iran-edge.link --json
+```
+
+**On main after v0.7.0.** Supply the server TOML first. Compare it with a local client TOML or use `--link` to check the client settings the wizard would generate. The latter is useful after a server edit or restore. Keep both inputs private. The report omits token values, endpoints and raw file contents.
+
+Checks cover the role and validity of each configuration, exact agreement of explicit nonempty tokens, matching transports and effective mux versions for TCPMUX, WSMUX and WSSMUX. A port difference triggers a warning because an external mapping can be intentional. The command does not test reachability, DNS, TLS handshakes or forwarding destinations.
+
+Use `--json` with either form. Exit code `0` means no issues, possibly with warnings. Code `2` means invalid TOML settings or a peer mismatch. Both return `ok`, `issues` and `warnings`. Code `1` indicates a command error such as an unreadable file or invalid setup link.
+
 ### Verified service actions
 
 <div dir="rtl">

@@ -217,3 +217,40 @@ fn rejects_public_oversize_and_non_regular_setup_files() {
     fs::set_permissions(file.path(), fs::Permissions::from_mode(0o644)).unwrap();
     reject(file.path(), "0600");
 }
+
+#[test]
+fn checks_peer_files_offline_and_distinguishes_findings_from_read_errors() {
+    let dir = tempfile::tempdir().unwrap();
+    let server = dir.path().join("server.toml");
+    let client = dir.path().join("client.toml");
+    let server = server.to_str().unwrap();
+    let client = client.to_str().unwrap();
+    let base = "[client]\nremote_addr='example.org:443'\ntransport='tcp'\ntoken='very-secret'";
+    fs::write(
+        server,
+        "[server]\nbind_addr=':31460'\ntransport='tcp'\ntoken='very-secret'",
+    )
+    .unwrap();
+    for (data, code) in [
+        (None, 1),
+        (Some(base.to_owned()), 0),
+        (Some(base.replace("very-secret", "other-secret")), 2),
+        (Some("[client]\ntoken='very-secret".into()), 2),
+    ] {
+        if let Some(text) = &data {
+            fs::write(client, text).unwrap();
+        }
+        let out = cli(&["check-pair", server, client, "--json"]);
+        assert_eq!(out.status.code(), Some(code));
+        let result: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+        assert_eq!(result["ok"], code == 0);
+        if code == 0 {
+            assert!(result["warnings"][0].as_str().unwrap().contains("NAT"));
+        }
+        for stream in [&out.stdout, &out.stderr] {
+            let text = String::from_utf8_lossy(stream);
+            assert!(!text.contains("secret") && !text.contains("example.org"));
+        }
+        assert_eq!(fs::read_to_string(client).ok(), data);
+    }
+}

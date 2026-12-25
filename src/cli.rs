@@ -16,6 +16,8 @@ Usage: jafar-tunnel [COMMAND]
   status [NAME] [--json]         Show systemd state, memory and restarts
   doctor [NAME] [--json]         Check core, settings, permissions and services
   validate FILE [--json]         Check a local Backhaul TOML without installing
+  check-pair SERVER CLIENT [--json]  Compare server and client TOML offline
+  check-pair SERVER --link FILE [--json]  Check an exported link against server TOML
   inspect-link FILE [--json]     Check a private setup file without installing
   export-link NAME HOST:PORT PRESET FILE
                                  Save a private Kharej link to a new absolute path
@@ -35,7 +37,7 @@ Usage: jafar-tunnel [COMMAND]
   --version                      Print manager version
   --help                         Show this help
 
-Exit codes: 0 success, 1 command error, 2 doctor found issues.";
+Exit codes: 0 success, 1 command error, 2 doctor or check-pair found issues.";
 
 pub fn run(args: &[&str]) -> Result<bool> {
     match args {
@@ -95,6 +97,18 @@ pub fn run(args: &[&str]) -> Result<bool> {
             };
             let rows = diagnostics::inventory(name)?;
             return diagnostics::print_report(&rows, *command == "doctor", json);
+        }
+        ["check-pair", server, options @ ..] => {
+            let (options, json) = match options.strip_suffix(&["--json"]) {
+                Some(rest) => (rest, true),
+                None => (options, false),
+            };
+            let (client, link) = match options {
+                ["--link", file] => (*file, true),
+                [file] if !file.starts_with("--") => (*file, false),
+                _ => bail!("Expected a client TOML file or --link FILE"),
+            };
+            return crate::pair::run(server, client, link, json);
         }
         ["inspect-link", file] | ["inspect-link", file, "--json"] => {
             crate::create_backhaul::link_file::inspect(Path::new(file), args.len() == 3)?

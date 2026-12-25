@@ -34,6 +34,21 @@ pub(super) fn read(path: &Path) -> Result<ImportLink> {
     decode_import_link(&compact_import_link(&text))
 }
 
+/// Use the same defaults and preset fields as the Kharej creation wizard.
+pub fn client_config(path: &Path) -> Result<String> {
+    let link = read(path)?;
+    let preset = super::Preset::parse(&link.preset).context("Invalid setup preset")?;
+    Ok(super::render_config(
+        "client",
+        &link.remote_addr,
+        &link.transport,
+        &link.token,
+        &[],
+        None,
+        preset,
+    ))
+}
+
 pub fn inspect(path: &Path, json: bool) -> Result<()> {
     let result = read(path);
     if json {
