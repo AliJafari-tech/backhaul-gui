@@ -29,10 +29,23 @@ pub fn inspect(name: &str, path: &Path, service: Option<systemd::UnitStatus>) ->
                 state.load
             ));
         } else if state.active != "active" {
-            report.issues.push(format!(
-                "service {}: review logs before starting",
-                state.active
-            ));
+            let reason = state
+                .result
+                .as_deref()
+                .filter(|r| *r != "success")
+                .map(|r| format!(" (result: {r})"))
+                .unwrap_or_default();
+            if matches!(
+                state.sub_state.as_deref(),
+                Some("auto-restart" | "auto-restart-queued")
+            ) {
+                report.issues.push(format!("service waiting for automatic restart{reason}: check recent logs and restart count"));
+            } else {
+                report.issues.push(format!(
+                    "service {}{reason}: review logs before starting",
+                    state.active
+                ));
+            }
         }
     } else {
         report
@@ -101,7 +114,7 @@ pub fn inventory(filter: Option<&str>) -> Result<Vec<Report>> {
     if let Some(name) = filter {
         systemd::service_name(name)?;
     }
-    let mut rows = Vec::new();
+    let mut configs = Vec::new();
     let entries = match fs::read_dir(config::CONFIG_DIR) {
         Ok(entries) => Some(entries),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
@@ -121,15 +134,20 @@ pub fn inventory(filter: Option<&str>) -> Result<Vec<Report>> {
         let Ok(unit) = systemd::service_name(name) else {
             continue;
         };
-        rows.push(inspect(name, &path, systemd::unit_status(&unit).ok()));
+        configs.push((name.to_owned(), path, unit));
     }
     if let Some(name) = filter {
-        if rows.is_empty() {
+        if configs.is_empty() {
             bail!("No managed tunnel named {name}");
         }
     }
-    rows.sort_by(|a, b| a.name.cmp(&b.name));
-    Ok(rows)
+    configs.sort_by(|a, b| a.0.cmp(&b.0));
+    let units: Vec<_> = configs.iter().map(|(_, _, unit)| unit.as_str()).collect();
+    let mut states = systemd::inventory_statuses(&units);
+    Ok(configs
+        .into_iter()
+        .map(|(name, path, unit)| inspect(&name, &path, states.remove(&unit)))
+        .collect())
 }
 
 pub fn print_report(rows: &[Report], doctor: bool, json: bool) -> Result<bool> {
@@ -199,10 +217,31 @@ mod tests {
         Some(systemd::UnitStatus {
             load: "loaded".into(),
             active: "active".into(),
+            sub_state: None,
+            result: None,
             enabled: "enabled".into(),
             restarts: Some(1),
             memory_bytes: None,
         })
+    }
+
+    #[test]
+    fn explains_pending_automatic_restarts() -> Result<()> {
+        let file = NamedTempFile::new()?;
+        fs::write(
+            file.path(),
+            "[client]\nremote_addr='host:31460'\ntransport='tcp'\ntoken='secret'",
+        )?;
+        let mut state = active().unwrap();
+        state.active = "activating".into();
+        state.sub_state = Some("auto-restart".into());
+        state.result = Some("exit-code".into());
+        let report = inspect("edge", file.path(), Some(state));
+        assert!(report
+            .issues
+            .iter()
+            .any(|issue| issue.contains("automatic restart") && issue.contains("exit-code")));
+        Ok(())
     }
 
     #[test]

@@ -31,6 +31,8 @@ sudo jafar-tunnel doctor iran-edge
 
 ## عیب‌یابی
 
+**روی شاخهٔ اصلی پس از ۰٫۷٫۰** — اگر `doctor` پیام انتظار برای راه‌اندازی مجدد خودکار نشان داد، نتیجهٔ آخرین اجرای سرویس را در `service.result` و وضعیت دقیق را در `service.sub_state` ببینید. برای نمونه اگر نتیجه `exit-code` است، قبل از راه‌اندازی دوباره، با `sudo jafar-tunnel logs iran-edge --boot -n 80` خطای هسته را پیدا کنید. نام تونل خودتان را جایگزین کنید.
+
 | نشانه | بررسی |
 | --- | --- |
 | سرویس فعال است ولی داده عبور نمی‌کند | انتقال، توکن، آدرس و پورت هر دو سمت و قانون‌های انتقال را تطبیق دهید. |
@@ -61,6 +63,12 @@ The default core repository is [Musixal/Backhaul](https://github.com/Musixal/Bac
 **Backups** lists config snapshots newest first. The JSON `id` is a string to preserve precision. `current` means the file matches the current config byte for byte. `compatible` means the snapshot passed local validation and matches the current role. Check peer settings before restoring. Old setup links and offline bundles contain the credentials and endpoint from creation time.
 
 For an offline Kharej install, transfer the private client bundle listed above and follow the shell commands on this page. Install the shared core first. The bundle contains the original client config and a systemd installer.
+
+### Service diagnostics
+
+**On main after v0.7.0.** The menu, `list`, `status` and `doctor` read systemd in groups of up to 64 services. A missing service can still leave usable results for the others. If systemd is unavailable, the manager continues checking local files.
+
+Run `sudo jafar-tunnel doctor iran-edge --json` and inspect `tunnels[0].service`. A null service means no status was available. The optional `sub_state` and `result` fields show systemd’s detailed state and last service result. For example, `auto-restart` with `exit-code` means the process exited unsuccessfully and systemd is waiting to retry. Check `sudo jafar-tunnel logs iran-edge --boot -n 80` for the cause. Replace `iran-edge` with your tunnel name.
 
 ### Server port selection
 

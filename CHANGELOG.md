@@ -4,6 +4,9 @@
 
 ## Unreleased · تغییرات منتشرنشده
 
+- دریافت گروهی وضعیت سرویس‌ها و نمایش علت آخرین خطا هنگام انتظار برای راه‌اندازی مجدد خودکار.
+- Batched systemd inventory queries and added [restart diagnostics](docs/OPERATIONS.md#service-diagnostics) to Doctor and JSON reports.
+
 - پیشنهاد پورت برای سرور ایران با در نظر گرفتن بازه‌های انتقال، پنل پایش و کانال کنترل TCP در حالت UDP، حتی برای تونل‌های متوقف‌شده.
 - Added [`suggest-port tcp|udp`](docs/OPERATIONS.md#server-port-selection) with plain and JSON output. The wizard rechecks the port before creating files.
 

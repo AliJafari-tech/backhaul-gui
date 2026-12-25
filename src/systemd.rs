@@ -1,5 +1,6 @@
 use anyhow::{bail, Context, Result};
 use std::{
+    collections::HashMap,
     fs,
     io::Write,
     os::unix::fs::OpenOptionsExt,
@@ -11,6 +12,8 @@ use std::{
 pub struct UnitStatus {
     pub load: String,
     pub active: String,
+    pub sub_state: Option<String>,
+    pub result: Option<String>,
     pub enabled: String,
     pub restarts: Option<u64>,
     pub memory_bytes: Option<u64>,
@@ -272,13 +275,16 @@ fn unit_name(path: &Path) -> Result<&str> {
         .context("Invalid systemd unit filename")
 }
 
+const STATUS_ARGS: [&str; 3] = [
+    "show",
+    "--no-pager",
+    "--property=Id,LoadState,ActiveState,SubState,Result,UnitFileState,NRestarts,MemoryCurrent",
+];
+
 pub fn unit_status(unit: &str) -> Result<UnitStatus> {
-    let output = run_output(&[
-        "show",
-        "--no-pager",
-        "--property=LoadState,ActiveState,UnitFileState,NRestarts,MemoryCurrent",
-        unit,
-    ])?;
+    let mut args = STATUS_ARGS.to_vec();
+    args.push(unit);
+    let output = run_output(&args)?;
     if !output.status.success() {
         bail!(
             "systemctl show failed: {}",
@@ -288,8 +294,56 @@ pub fn unit_status(unit: &str) -> Result<UnitStatus> {
     parse_status(&String::from_utf8_lossy(&output.stdout))
 }
 
+/// Keep inventory queries bounded. Mutations still request a fresh single-unit status.
+pub fn inventory_statuses(units: &[&str]) -> HashMap<String, UnitStatus> {
+    collect_statuses(units, |batch| {
+        let mut args = STATUS_ARGS.to_vec();
+        args.extend_from_slice(batch);
+        let output = run_output(&args).ok()?;
+        // A missing unit can make systemctl exit nonzero with valid records for its peers.
+        if !output.status.success() && output.stdout.is_empty() {
+            return None;
+        }
+        Some(String::from_utf8_lossy(&output.stdout).into_owned())
+    })
+}
+
+fn collect_statuses(
+    units: &[&str],
+    mut query: impl FnMut(&[&str]) -> Option<String>,
+) -> HashMap<String, UnitStatus> {
+    let mut statuses = HashMap::new();
+    for batch in units.chunks(64) {
+        let Some(text) = query(batch) else { continue };
+        if let [unit] = batch {
+            if let Ok(status) = parse_status(&text) {
+                statuses.insert((*unit).to_owned(), status);
+            }
+            continue;
+        }
+        // Never associate a batch response by position. Some units may be missing or aliases.
+        for record in text.split("\n\n") {
+            let mut ids = record.lines().filter_map(|line| line.strip_prefix("Id="));
+            let Some(id) = ids.next() else { continue };
+            if ids.next().is_none() && batch.contains(&id) {
+                if let Ok(status) = parse_status(record) {
+                    statuses.insert(id.to_owned(), status);
+                }
+            }
+        }
+        for &unit in batch {
+            if !statuses.contains_key(unit) {
+                if let Some(status) = query(&[unit]).and_then(|data| parse_status(&data).ok()) {
+                    statuses.insert(unit.to_owned(), status);
+                }
+            }
+        }
+    }
+    statuses
+}
+
 fn parse_status(text: &str) -> Result<UnitStatus> {
-    let fields: std::collections::HashMap<_, _> = text
+    let fields: HashMap<_, _> = text
         .lines()
         .filter_map(|line| line.split_once('='))
         .collect();
@@ -299,6 +353,8 @@ fn parse_status(text: &str) -> Result<UnitStatus> {
         active: get("ActiveState")
             .context("Missing unit activity state")?
             .into(),
+        sub_state: get("SubState").map(str::to_owned),
+        result: get("Result").map(str::to_owned),
         enabled: get("UnitFileState").unwrap_or("unknown").into(),
         restarts: get("NRestarts").and_then(|v| v.parse().ok()),
         memory_bytes: get("MemoryCurrent")
@@ -340,6 +396,42 @@ fn run_output(args: &[&str]) -> Result<Output> {
 #[cfg(test)]
 mod tests {
     use super::service_name;
+
+    #[test]
+    fn inventory_matches_ids_and_retries_only_missing_units() {
+        let mut calls = vec![];
+        let statuses = super::collect_statuses(&["a", "b", "c"], |units| {
+            calls.push(units.iter().map(|u| u.to_string()).collect::<Vec<_>>());
+            match units {
+                ["a", "b", "c"] => Some(concat!(
+                    "Id=c\nLoadState=loaded\nActiveState=failed\nSubState=failed\nResult=exit-code\n\n",
+                    "Id=other\nActiveState=active\nLoadState=loaded\n\n",
+                    "Id=b\nLoadState=loaded\n\n",
+                    "Id=a\nLoadState=loaded\nActiveState=active"
+                ).into()),
+                ["b"] => Some("Id=alias\nActiveState=inactive\nLoadState=loaded".into()),
+                _ => panic!("unexpected query")
+            }
+        });
+        assert_eq!(calls, [vec!["a", "b", "c"], vec!["b"]]);
+        assert_eq!(statuses.len(), 3);
+        assert_eq!(statuses["a"].active, "active");
+        assert_eq!(statuses["b"].active, "inactive");
+        assert_eq!(statuses["c"].result.as_deref(), Some("exit-code"));
+    }
+
+    #[test]
+    fn inventory_bounds_calls_even_when_systemd_is_unavailable() {
+        let mut sizes = vec![];
+        let unavailable = |units: &[&str]| {
+            sizes.push(units.len());
+            None
+        };
+        assert!(super::collect_statuses(&["unit"; 130], unavailable).is_empty());
+        assert_eq!(sizes, [64, 64, 2]);
+        assert!(super::collect_statuses(&[], |_| panic!("empty inventory")).is_empty());
+    }
+
     #[test]
     fn reads_service_metrics_in_any_order() {
         let status = super::parse_status("NRestarts=3\nMemoryCurrent=1024\nActiveState=active\nLoadState=loaded\nUnitFileState=disabled").unwrap();
