@@ -51,6 +51,7 @@ sudo jafar-tunnel logs iran-edge --lines 100 --follow
 | Open the menu | `sudo jafar-tunnel` |
 | See every command | `jafar-tunnel --help` |
 | List local addresses | `jafar-tunnel addresses --json` |
+| [Suggest a server port](docs/OPERATIONS.md#server-port-selection) (currently on `main` only) | `sudo jafar-tunnel suggest-port udp --json` |
 | Inspect state, memory and automatic restarts | `sudo jafar-tunnel status iran-edge --json` |
 | Check all tunnels | `sudo jafar-tunnel doctor --json` |
 | Validate a local file | `jafar-tunnel validate ./client.toml` |

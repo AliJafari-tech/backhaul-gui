@@ -4,6 +4,9 @@
 
 ## Unreleased · تغییرات منتشرنشده
 
+- پیشنهاد پورت برای سرور ایران با در نظر گرفتن بازه‌های انتقال، پنل پایش و کانال کنترل TCP در حالت UDP، حتی برای تونل‌های متوقف‌شده.
+- Added [`suggest-port tcp|udp`](docs/OPERATIONS.md#server-port-selection) with plain and JSON output. The wizard rechecks the port before creating files.
+
 - بررسی پورت‌های نامعتبر، بازه‌های هم‌پوشان و تداخل با پورت شنود در تنظیمات سرور.
 - Added [forwarding rule checks](docs/OPERATIONS.md#forwarding-rules) to the wizard, editor, validator, doctor and restore flow.
 

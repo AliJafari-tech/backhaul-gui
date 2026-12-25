@@ -6,6 +6,7 @@ mod create_backhaul;
 mod diagnostics;
 mod forwarding;
 mod github;
+mod listen_ports;
 mod logs;
 mod manage_tunnels;
 mod menu;

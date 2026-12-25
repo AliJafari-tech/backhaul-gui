@@ -11,6 +11,7 @@ const HELP: &str = "Jafar Tunnel  |  Backhaul manager
 Usage: jafar-tunnel [COMMAND]
   (no arguments)                 Open the interactive menu
   addresses [--public] [--json]  List local IPs, optionally query public IPv4
+  suggest-port tcp|udp [--json]  Suggest a server listen port from 31460
   list [--json]                  List managed tunnels
   status [NAME] [--json]         Show systemd state, memory and restarts
   doctor [NAME] [--json]         Check core, settings, permissions and services
@@ -36,6 +37,18 @@ pub fn run(args: &[&str]) -> Result<bool> {
         [] => crate::app::App::new().run()?,
         ["--help" | "-h" | "help"] => println!("{HELP}"),
         ["--version" | "-V"] => println!("jafar-tunnel {}", env!("CARGO_PKG_VERSION")),
+        ["suggest-port", protocol @ ("tcp" | "udp")]
+        | ["suggest-port", protocol @ ("tcp" | "udp"), "--json"] => {
+            use crate::listen_ports::{Reservations, FIRST_SUGGESTED_PORT};
+            let port = Reservations::collect(protocol)?
+                .next_free(FIRST_SUGGESTED_PORT)
+                .context("No available server port from 31460 to 65535")?;
+            if args.len() == 3 {
+                println!("{}", serde_json::json!({"protocol":protocol, "port":port}));
+            } else {
+                println!("{port}");
+            }
+        }
         ["addresses"] => crate::addresses::display(false, false)?,
         ["addresses", "--json"] => crate::addresses::display(false, true)?,
         ["addresses", "--public"] => crate::addresses::display(true, false)?,
@@ -129,6 +142,8 @@ mod tests {
         for args in [
             &["restart"][..],
             &["list", "extra"],
+            &["suggest-port", "other"],
+            &["suggest-port", "tcp", "--apply"],
             &["doctor", "../bad"],
             &["logs", "--all"],
             &["restore", "../bad", "0"],

@@ -85,6 +85,12 @@ fn parse(rule: &str) -> Result<Listener> {
     })
 }
 
+pub(crate) fn local_range(rule: &str) -> Option<(u16, u16)> {
+    parse(rule)
+        .ok()
+        .map(|listener| (listener.first, listener.last))
+}
+
 pub fn validate<'a>(
     rules: impl IntoIterator<Item = &'a str>,
     bind: Option<&str>,

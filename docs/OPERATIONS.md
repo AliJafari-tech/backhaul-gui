@@ -62,6 +62,23 @@ The default core repository is [Musixal/Backhaul](https://github.com/Musixal/Bac
 
 For an offline Kharej install, transfer the private client bundle listed above and follow the shell commands on this page. Install the shared core first. The bundle contains the original client config and a systemd installer.
 
+### Server port selection
+
+<div dir="rtl">
+
+**شاخهٔ اصلی، پس از نسخهٔ ۰٫۷٫۰** — برای انتخاب پورت شنود ایران از دستورهای زیر استفاده کنید. برای همهٔ انتقال‌ها به‌جز UDP گزینهٔ `tcp` را بزنید. حالت `udp` هم‌زمان به پورت TCP برای کانال کنترل نیاز دارد. جست‌وجو از ۳۱۴۶۰ شروع می‌شود و پورت‌های شنود، پایش و بازه‌های انتقال تونل‌های متوقف‌شده را هم در نظر می‌گیرد. دستور پورت را رزرو نمی‌کند. هنگام ساخت تونل، برنامه پیش از نوشتن فایل‌ها دوباره پورت را بررسی می‌کند.
+
+</div>
+
+```bash
+sudo jafar-tunnel suggest-port tcp
+sudo jafar-tunnel suggest-port udp --json
+```
+
+**On main after v0.7.0.** Use `tcp` for all non-UDP transports. Plain output is a number. JSON includes `protocol` and numeric `port`. If no candidate remains in 31460–65535, the command exits with code 1. The wizard still accepts a lower port manually.
+
+Selection checks Linux listener tables and readable managed configurations across all interfaces. It skips malformed TOML and symbolic links. Server binds, local forwarding ranges and enabled monitoring ports count even for stopped tunnels. Remote destinations do not count. UDP requires both TCP control and UDP sockets. The check neither reserves a socket nor verifies the firewall or NAT.
+
 ### Forwarding rules
 
 <div dir="rtl">

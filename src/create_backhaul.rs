@@ -12,7 +12,7 @@ use std::{
 use tar::{Builder as TarBuilder, Header as TarHeader};
 use tempfile::NamedTempFile;
 
-const FIRST_SUGGESTED_PORT: u16 = 31_460;
+use crate::listen_ports::{Reservations, FIRST_SUGGESTED_PORT};
 const IMPORT_LINK_PREFIX: &str = "jfr-tunnel://";
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -292,6 +292,13 @@ fn run_with_import(
             client_config
                 .as_deref()
                 .map(|contents| {
+                    let port = address_port(&address).context("Missing server port")?;
+                    let reservations =
+                        Reservations::collect(crate::tunnel_menu::transport_name(transport))?;
+                    anyhow::ensure!(
+                        !reservations.occupied(port),
+                        "Port {port} became unavailable. Choose a different listen port."
+                    );
                     create_client_bundle(&name, contents, Path::new(config::BUNDLE_DIR))
                 })
                 .transpose()
@@ -433,9 +440,7 @@ fn prompt_address(role: &str, transport: &str) -> Result<Option<String>> {
         host.trim_matches(['[', ']']).to_owned()
     };
 
-    let mut suggested_port = first_available_port(FIRST_SUGGESTED_PORT, |port| {
-        server_port_in_use(port, transport)
-    })?;
+    let mut suggested_port = Reservations::collect(transport)?.next_free(FIRST_SUGGESTED_PORT);
     if let Some(port) = suggested_port {
         ui::info(&format!("First available suggested port: {port}"));
     } else {
@@ -466,18 +471,14 @@ fn prompt_address(role: &str, transport: &str) -> Result<Option<String>> {
                 }
             }
         };
-        if server_port_in_use(port, transport)? {
+        let reservations = Reservations::collect(transport)?;
+        if reservations.occupied(port) {
             ui::error(&format!(
                 "Port {port} is already used by a local listener or managed tunnel."
             ));
-            suggested_port = match port.checked_add(1) {
-                Some(next_start) => {
-                    first_available_port(next_start.max(FIRST_SUGGESTED_PORT), |candidate| {
-                        server_port_in_use(candidate, transport)
-                    })?
-                }
-                None => None,
-            };
+            suggested_port = reservations
+                .next_free(port.max(FIRST_SUGGESTED_PORT))
+                .or_else(|| reservations.next_free(FIRST_SUGGESTED_PORT));
             if let Some(next) = suggested_port {
                 ui::info(&format!("Next available suggested port: {next}"));
             } else {
@@ -680,18 +681,6 @@ fn decode_import_link(value: &str) -> Result<ImportLink> {
     Ok(link)
 }
 
-fn first_available_port(
-    start: u16,
-    mut is_in_use: impl FnMut(u16) -> Result<bool>,
-) -> Result<Option<u16>> {
-    for port in start..=u16::MAX {
-        if !is_in_use(port)? {
-            return Ok(Some(port));
-        }
-    }
-    Ok(None)
-}
-
 fn host_port(host: &str, port: u16) -> String {
     if host.contains(':') {
         format!("[{host}]:{port}")
@@ -882,81 +871,9 @@ fn valid_port(port: &str) -> bool {
     port.parse::<u16>().is_ok_and(|port| port > 0)
 }
 
-fn server_port_in_use(port: u16, transport: &str) -> Result<bool> {
-    let config_dir = Path::new(config::CONFIG_DIR);
-    let entries = match fs::read_dir(config_dir) {
-        Ok(entries) => Some(entries),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => None,
-        Err(error) => return Err(error).context("Could not inspect managed tunnel configs"),
-    };
-    if let Some(entries) = entries {
-        for entry in entries {
-            let entry = entry?;
-            let path = entry.path();
-            if !entry.file_type()?.is_file()
-                || path.extension().is_none_or(|extension| extension != "toml")
-            {
-                continue;
-            }
-            let contents = fs::read_to_string(&path)
-                .with_context(|| format!("Could not inspect tunnel config {}", path.display()))?;
-            let Ok(value) = contents.parse::<toml::Value>() else {
-                continue;
-            };
-            let Some(server) = value.get("server") else {
-                continue;
-            };
-            let same_protocol = server
-                .get("transport")
-                .and_then(toml::Value::as_str)
-                .is_some_and(|existing| (existing == "udp") == (transport == "udp"));
-            let same_port = server
-                .get("bind_addr")
-                .and_then(toml::Value::as_str)
-                .and_then(address_port)
-                == Some(port);
-            if same_protocol && same_port {
-                return Ok(true);
-            }
-        }
-    }
-
-    let files = if transport == "udp" {
-        ["/proc/net/udp", "/proc/net/udp6"]
-    } else {
-        ["/proc/net/tcp", "/proc/net/tcp6"]
-    };
-    for path in files {
-        match fs::read_to_string(path) {
-            Ok(contents) if proc_table_uses_port(&contents, port, transport == "udp") => {
-                return Ok(true)
-            }
-            Ok(_) => {}
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-            Err(error) => return Err(error).context(format!("Could not inspect {path}")),
-        }
-    }
-    Ok(false)
-}
-
 fn address_port(address: &str) -> Option<u16> {
     let (_, port) = address.rsplit_once(':')?;
     port.parse().ok()
-}
-
-fn proc_table_uses_port(contents: &str, port: u16, udp: bool) -> bool {
-    contents.lines().skip(1).any(|line| {
-        let mut fields = line.split_whitespace();
-        let (Some(_), Some(local_address), Some(_), Some(state)) =
-            (fields.next(), fields.next(), fields.next(), fields.next())
-        else {
-            return false;
-        };
-        let Some((_, hex_port)) = local_address.rsplit_once(':') else {
-            return false;
-        };
-        u16::from_str_radix(hex_port, 16) == Ok(port) && (udp || state == "0A")
-    })
 }
 
 fn generate_token() -> Result<String> {
@@ -1064,8 +981,8 @@ fn write_new(path: &Path, contents: &[u8], mode: u32) -> Result<()> {
 mod tests {
     use super::{
         compact_import_link, create_client_bundle, decode_import_link, encode_import_link,
-        first_available_port, host_port, normalize_host_port, quote, render_config,
-        transport_from_name, BackhaulTransport, ImportLink, Preset,
+        host_port, normalize_host_port, quote, render_config, transport_from_name,
+        BackhaulTransport, ImportLink, Preset,
     };
     use flate2::read::GzDecoder;
     use std::{
@@ -1117,15 +1034,6 @@ mod tests {
         assert_eq!(host_port("203.0.113.10", 3080), "203.0.113.10:3080");
         assert_eq!(host_port("iran.example.com", 3080), "iran.example.com:3080");
         assert_eq!(host_port("2001:db8::10", 3080), "[2001:db8::10]:3080");
-    }
-
-    #[test]
-    fn suggests_first_unoccupied_port_from_requested_start() {
-        let suggestion = first_available_port(31_460, |port| Ok(port < 31_463)).unwrap();
-        assert_eq!(suggestion, Some(31_463));
-
-        let no_port = first_available_port(u16::MAX, |_| Ok(true)).unwrap();
-        assert_eq!(no_port, None);
     }
 
     #[test]
@@ -1274,14 +1182,7 @@ mod tests {
     }
 
     #[test]
-    fn checks_listening_tcp_and_bound_udp_ports_from_proc_tables() {
-        let tcp = "sl local_address rem_address st\n  0: 00000000:0F1E 00000000:0000 0A\n";
-        let tcp_connection =
-            "sl local_address rem_address st\n  0: 00000000:0F1E 00000000:0000 01\n";
-        let udp = "sl local_address rem_address st\n  0: 00000000:0F1E 00000000:0000 07\n";
-        assert!(super::proc_table_uses_port(tcp, 3870, false));
-        assert!(!super::proc_table_uses_port(tcp_connection, 3870, false));
-        assert!(super::proc_table_uses_port(udp, 3870, true));
+    fn reads_ipv6_port() {
         assert_eq!(super::address_port("[::]:3870"), Some(3870));
     }
 }
