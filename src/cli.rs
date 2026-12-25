@@ -24,9 +24,10 @@ Usage: jafar-tunnel [COMMAND]
     --since-minutes N            Last 1-525600 minutes
   start|stop|restart NAME        Control one managed service as root
   enable|disable NAME            Change startup at boot as root
-  backup NAME                    Save a private configuration snapshot as root
+  backup NAME [--json]           Save a private configuration snapshot as root
   backups NAME [--json]          List available snapshots as root
-  restore NAME ID [--dry-run]    Compare or restore a snapshot as root
+  restore NAME ID                Restore a snapshot after confirmation as root
+  restore NAME ID --dry-run [--json]  Preview only as root
   --version                      Print manager version
   --help                         Show this help
 
@@ -103,12 +104,21 @@ pub fn run(args: &[&str]) -> Result<bool> {
             }
             query.show(name)?;
         }
-        ["backup", name] => manage_tunnels::snapshot(&tunnels::managed(name)?)?,
+        ["backup", name] | ["backup", name, "--json"] => {
+            manage_tunnels::snapshot(&tunnels::managed(name)?, args.len() == 3)?
+        }
         ["backups", name] | ["backups", name, "--json"] => {
             manage_tunnels::list_snapshots(&tunnels::managed(name)?, args.len() == 3)?;
         }
-        ["restore", name, id] | ["restore", name, id, "--dry-run"] => {
-            manage_tunnels::restore_snapshot(&tunnels::managed(name)?, id, args.len() == 4)?
+        ["restore", name, id, options @ ..] => {
+            use manage_tunnels::RestoreMode;
+            let mode = match options {
+                [] => RestoreMode::Confirm,
+                ["--dry-run"] => RestoreMode::Preview,
+                ["--dry-run", "--json"] => RestoreMode::JsonPreview,
+                _ => bail!("Use restore NAME ID --dry-run --json for a read-only JSON preview"),
+            };
+            manage_tunnels::restore_snapshot(&tunnels::managed(name)?, id, mode)?
         }
         [verb @ ("start" | "stop" | "restart" | "enable" | "disable"), name] => {
             if !system::is_root() {
@@ -147,6 +157,8 @@ mod tests {
             &["doctor", "../bad"],
             &["logs", "--all"],
             &["restore", "../bad", "0"],
+            &["restore", "edge", "1", "--json"],
+            &["restore", "edge", "1", "--dry-run", "--yes"],
         ] {
             assert!(run(args).is_err());
         }

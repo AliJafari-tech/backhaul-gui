@@ -665,10 +665,23 @@ fn snapshot_ids(directory: &Path) -> Result<Vec<u64>> {
     Ok(ids)
 }
 
-pub fn snapshot(tunnel: &Tunnel) -> Result<()> {
+pub fn snapshot(tunnel: &Tunnel, json: bool) -> Result<()> {
     require_root()?;
-    let path = backup_file(tunnel, &tunnel.config_path, "config", 0o600)?;
-    ui::success(&format!("Saved {}", path.display()));
+    let parent = tunnel
+        .config_path
+        .parent()
+        .context("Missing config directory")?;
+    let _lock =
+        system::DirectoryLock::acquire(parent).context("Another config update is running")?;
+    let (path, id) = save_backup(tunnel, &tunnel.config_path, "config", 0o600)?;
+    if json {
+        println!(
+            "{}",
+            serde_json::json!({"name":tunnel.name,"id":id.to_string(),"created_unix":id / 1_000_000_000})
+        );
+    } else {
+        ui::success(&format!("Saved {}", path.display()));
+    }
     Ok(())
 }
 
@@ -696,7 +709,14 @@ pub fn list_snapshots(tunnel: &Tunnel, json: bool) -> Result<Vec<crate::preview:
     Ok(backups)
 }
 
-pub fn restore_snapshot(tunnel: &Tunnel, id: &str, dry_run: bool) -> Result<()> {
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum RestoreMode {
+    Confirm,
+    Preview,
+    JsonPreview,
+}
+
+pub fn restore_snapshot(tunnel: &Tunnel, id: &str, mode: RestoreMode) -> Result<()> {
     require_root()?;
     let dir = backup_dir(tunnel);
     if !snapshot_ids(&dir)?
@@ -707,28 +727,26 @@ pub fn restore_snapshot(tunnel: &Tunnel, id: &str, dry_run: bool) -> Result<()> 
     }
     let original = fs::read_to_string(&tunnel.config_path)?;
     let contents = fs::read_to_string(dir.join(format!("config-{id}.bak")))?;
-    let summary = tunnels::validate_config(&contents)?;
-    if summary.role != tunnel.role {
-        bail!("Backup belongs to a different role");
+    let plan = crate::preview::RestorePlan::new(tunnel, id, &original, &contents)?;
+    if mode == RestoreMode::JsonPreview {
+        println!("{}", serde_json::to_string(&plan)?);
+        return Ok(());
     }
-    if contents == original {
+    if !plan.changed {
         ui::info("Already using these settings.");
         return Ok(());
     }
     println!(
         "Restore {} | {} | {} | {}",
-        tunnel.name,
-        summary.role.label(),
-        summary.transport,
-        summary.endpoint
+        plan.name, plan.role, plan.transport, plan.endpoint
     );
-    for warning in &summary.warnings {
+    for warning in &plan.warnings {
         ui::warning(warning);
     }
-    for change in crate::preview::changes(&original, &contents, &summary) {
-        ui::info(&change);
+    for change in &plan.changes {
+        ui::info(change);
     }
-    if dry_run {
+    if mode == RestoreMode::Preview {
         ui::info("Preview only. No files or services changed.");
         return Ok(());
     }
@@ -746,12 +764,12 @@ fn snapshots_menu(tunnel: &Tunnel) -> Result<()> {
     ui::menu_item(1, "Create backup", "save current settings");
     ui::menu_item(2, "Browse and restore", "newest first");
     match ui::prompt_choice_with_back(2)? {
-        Some(1) => snapshot(tunnel)?,
+        Some(1) => snapshot(tunnel, false)?,
         Some(2) => {
             let ids = list_snapshots(tunnel, false)?;
             if !ids.is_empty() {
                 if let Some(n @ 1..) = ui::prompt_choice_with_back(ids.len())? {
-                    restore_snapshot(tunnel, &ids[n - 1].id, false)?;
+                    restore_snapshot(tunnel, &ids[n - 1].id, RestoreMode::Confirm)?;
                 }
             }
         }
@@ -761,6 +779,10 @@ fn snapshots_menu(tunnel: &Tunnel) -> Result<()> {
 }
 
 fn backup_file(tunnel: &Tunnel, source: &Path, label: &str, mode: u32) -> Result<PathBuf> {
+    Ok(save_backup(tunnel, source, label, mode)?.0)
+}
+
+fn save_backup(tunnel: &Tunnel, source: &Path, label: &str, mode: u32) -> Result<(PathBuf, u64)> {
     let directory = backup_dir(tunnel);
     if !source.symlink_metadata()?.is_file() {
         bail!("Refusing to back up a non-regular file");
@@ -768,10 +790,12 @@ fn backup_file(tunnel: &Tunnel, source: &Path, label: &str, mode: u32) -> Result
     fs::create_dir_all(&directory)
         .with_context(|| format!("Could not create backup directory {}", directory.display()))?;
     fs::set_permissions(&directory, fs::Permissions::from_mode(0o700))?;
-    let timestamp = SystemTime::now()
+    let timestamp: u64 = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .context("System clock is before UNIX epoch")?
-        .as_nanos();
+        .as_nanos()
+        .try_into()
+        .context("Backup timestamp exceeds supported range")?;
     let destination = directory.join(format!("{label}-{timestamp}.bak"));
     let mut input = fs::File::open(source)?;
     let mut output = NamedTempFile::new_in(&directory)?;
@@ -781,7 +805,7 @@ fn backup_file(tunnel: &Tunnel, source: &Path, label: &str, mode: u32) -> Result
     std::io::copy(&mut input, &mut output)?;
     output.as_file().sync_all()?;
     output.persist_noclobber(&destination)?;
-    Ok(destination)
+    Ok((destination, timestamp))
 }
 
 fn restore_file(backup: &Path, destination: &Path, mode: u32) -> Result<()> {

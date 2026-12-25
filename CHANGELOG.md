@@ -4,6 +4,9 @@
 
 ## Unreleased · تغییرات منتشرنشده
 
+- دریافت مستقیم شناسهٔ پشتیبان جدید و پیش‌نمایش تغییرات بازیابی با خروجی JSON برای اسکریپت‌ها.
+- Added [JSON backup receipts and restore previews](docs/OPERATIONS.md#snapshot-automation). Manual snapshots now share the configuration update lock.
+
 - دریافت گروهی وضعیت سرویس‌ها و نمایش علت آخرین خطا هنگام انتظار برای راه‌اندازی مجدد خودکار.
 - Batched systemd inventory queries and added [restart diagnostics](docs/OPERATIONS.md#service-diagnostics) to Doctor and JSON reports.
 

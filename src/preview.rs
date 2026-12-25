@@ -55,6 +55,54 @@ impl BackupInfo {
     }
 }
 
+/// A preview never holds raw TOML, credentials or unvalidated field values.
+#[derive(Serialize)]
+pub struct RestorePlan<'a> {
+    pub name: &'a str,
+    pub id: &'a str,
+    pub role: &'static str,
+    pub transport: String,
+    pub endpoint: String,
+    pub changed: bool,
+    pub changes: Vec<String>,
+    pub warnings: Vec<String>,
+}
+
+impl<'a> RestorePlan<'a> {
+    pub fn new(
+        tunnel: &'a tunnels::Tunnel,
+        id: &'a str,
+        original: &str,
+        contents: &str,
+    ) -> anyhow::Result<Self> {
+        let summary = tunnels::validate_config(contents)?;
+        anyhow::ensure!(
+            summary.role == tunnel.role,
+            "Backup belongs to a different role"
+        );
+        anyhow::ensure!(
+            tunnels::role_from_config(original) == Some(tunnel.role),
+            "Current config role changed. Open it again."
+        );
+        let changed = original != contents;
+        let changes = if changed {
+            changes(original, contents, &summary)
+        } else {
+            Vec::new()
+        };
+        Ok(Self {
+            name: &tunnel.name,
+            id,
+            role: summary.role.label(),
+            transport: summary.transport,
+            endpoint: summary.endpoint,
+            changed,
+            changes,
+            warnings: summary.warnings,
+        })
+    }
+}
+
 // Only validated endpoints, transports and typed, non-secret scalar values
 // may be printed. Unknown keys and arbitrary TOML strings stay private.
 fn safe_value(key: &str, value: Option<&Value>) -> String {
@@ -149,6 +197,32 @@ pub fn changes(current: &str, proposed: &str, summary: &ConfigSummary) -> Vec<St
 mod tests {
     use super::*;
     const BASE:&str="[client]\nremote_addr='host:123'\ntransport='tcp'\ntoken='old-secret'\nconnection_pool=4\n";
+    #[test]
+    fn json_preview_preserves_ids_and_omits_raw_values() -> anyhow::Result<()> {
+        let tunnel = tunnels::Tunnel::new("edge".into(), TunnelRole::Client)?;
+        let id = "1790000000000000123";
+        let target = BASE.replace("old-secret", "new-secret") + "private_option='extra-secret'\n";
+        let data = serde_json::to_value(RestorePlan::new(&tunnel, id, BASE, &target)?)?;
+        assert_eq!(data["id"], id);
+        assert_eq!(data["changed"], true);
+        assert!(data["changes"].to_string().contains("token changed"));
+        assert!(!data.to_string().contains("secret"));
+        let same = RestorePlan::new(&tunnel, id, BASE, BASE)?;
+        assert!(!same.changed && same.changes.is_empty());
+        Ok(())
+    }
+
+    #[test]
+    fn preview_rejects_mismatched_roles_and_invalid_backups() -> anyhow::Result<()> {
+        let tunnel = tunnels::Tunnel::new("edge".into(), TunnelRole::Client)?;
+        let server = "[server]\nbind_addr=':123'\ntransport='tcp'";
+        assert!(RestorePlan::new(&tunnel, "1", BASE, server).is_err());
+        assert!(RestorePlan::new(&tunnel, "1", server, BASE).is_err());
+        assert!(RestorePlan::new(&tunnel, "1", BASE, "[client]").is_err());
+        assert!(RestorePlan::new(&tunnel, "1", "[client]\ntoken='broken", BASE).is_ok());
+        Ok(())
+    }
+
     #[test]
     fn shows_effective_changes_without_printing_secrets() {
         let next = BASE

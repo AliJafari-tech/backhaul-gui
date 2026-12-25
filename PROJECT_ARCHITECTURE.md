@@ -235,6 +235,8 @@ The forwarding module validates server port mappings in the wizard, settings edi
 
 The schema module mirrors the field types in Backhaul v0.7.2 config/config.go. Validation and the editor use the same role-aware types. Misplaced settings and numeric fallbacks from cmd/defaults.go produce warnings. The validate command can emit JSON, including sanitized errors on invalid input. Unknown extension fields do not invalidate a config.
 
+Manual snapshot creation holds the config directory lock and returns the timestamp used by persist_noclobber as a decimal string in JSON. The CLI and menu share RestorePlan for validating role compatibility and redacting changes. JSON output is restricted to the read-only preview mode. Applying a restore still checks the original file under the lock after confirmation.
+
 The preview module compares edits and restores before confirmation. It displays validated endpoints, transports, selected integer and boolean settings and forwarding rule counts. Token, TLS path and custom field changes have no values in the preview. The CLI restore --dry-run path returns before any systemd operation or file mutation. Backup JSON carries string IDs, Unix seconds, role compatibility and byte-for-byte current status.
 
 Snapshots are regular config-<nanoseconds>.bak files under the existing private per-tunnel backup directory. Restore validates the role, prompts for confirmation, checks for concurrent edits under a directory lock and follows the editor's atomic save and restart recovery path. After a restart, the manager checks service activity after one second. No connectivity probe is implied. Local manager installation accepts a trusted binary via `quick-install.sh --local PATH`.

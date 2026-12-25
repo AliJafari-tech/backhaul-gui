@@ -64,6 +64,23 @@ The default core repository is [Musixal/Backhaul](https://github.com/Musixal/Bac
 
 For an offline Kharej install, transfer the private client bundle listed above and follow the shell commands on this page. Install the shared core first. The bundle contains the original client config and a systemd installer.
 
+### Snapshot automation
+
+<div dir="rtl">
+
+**شاخهٔ اصلی پس از نسخهٔ ۰٫۷٫۰** — دستور اول یک پشتیبان خصوصی می‌سازد و شناسهٔ دقیق همان فایل را برمی‌گرداند. شناسه را به‌صورت رشته نگه دارید. برای بررسی تفاوت‌ها بعد از ویرایش، به‌جای `BACKUP_ID` همان شناسه را وارد کنید. دستور دوم فایل‌ها و سرویس را تغییر نمی‌دهد. اگر `changed` برابر `false` باشد، فایل فعلی و نسخهٔ ذخیره‌شده یکسان‌اند.
+
+</div>
+
+```bash
+sudo jafar-tunnel backup iran-edge --json
+sudo jafar-tunnel restore iran-edge BACKUP_ID --dry-run --json
+```
+
+**On main after v0.7.0.** The first command saves a private snapshot and returns `name`, a string `id` and `created_unix` in seconds. Use that exact ID in place of `BACKUP_ID` to compare against the live config later. A concurrent manager update can block snapshot creation. Retry when it finishes.
+
+The preview reports the target role, transport, endpoint, warnings and redacted changes. `changed` compares file bytes, so formatting alone counts. Identical files return `changed: false` and an empty `changes` array. The preview does not contact systemd or write files. An invalid ID or incompatible backup returns exit code 1 with an error on stderr. Actual restoration still requires interactive confirmation.
+
 ### Service diagnostics
 
 **On main after v0.7.0.** The menu, `list`, `status` and `doctor` read systemd in groups of up to 64 services. A missing service can still leave usable results for the others. If systemd is unavailable, the manager continues checking local files.
