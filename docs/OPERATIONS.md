@@ -124,7 +124,7 @@ sudo tar -tzf /root/tunnels.tar.gz
 
 The command does not query systemd or restart tunnels. It excludes executables, unit files, client bundles, older snapshots and external TLS files. A successful JSON receipt includes `count`, `created_unix` and `invalid`. Invalid TOML is preserved byte for byte. Empty inventories, unreadable files, unexpected TOML names, symlinks or an existing destination prevent publication.
 
-For recovery, unpack your trusted archive into an empty private directory, check each configuration and use [apply](#apply-a-local-configuration) to preview replacements for existing tunnels. The archive does not recreate missing services.
+For recovery, [preview one tunnel directly from the archive](#restore-one-tunnel-from-an-archive). The archive does not recreate missing services.
 
 ### Verify a portable backup
 
@@ -149,6 +149,25 @@ sudo jafar-tunnel verify-backup /root/tunnels.tar.gz --json
 | 2 | Integrity checks passed. Review the tunnel names in `invalid` before applying any settings. |
 
 The manager checks the gzip trailer, expected archive members, private file modes, byte counts and per-file SHA-256 values. A matching manifest cannot authenticate an archive because anyone who can replace the archive can also replace its manifest.
+
+### Restore one tunnel from an archive
+
+<div dir="rtl">
+
+**شاخهٔ اصلی پس از نسخهٔ ۰٫۷٫۰** — یک تونل موجود را در **Manage Tunnels** انتخاب کنید، به **Backups → 4. Restore from archive** بروید و مسیر آرشیو مورد اعتماد را وارد کنید. مدیر ابتدا سلامت تمام آرشیو را بررسی می‌کند. نام و نقش تنظیمات انتخابی باید با تونل فعلی یکی باشد. تنظیمات تونل‌های دیگر روی دیسک استخراج نمی‌شوند.
+
+دستور اول فقط پیش‌نمایش می‌دهد. دستور دوم پس از تأیید، از تنظیمات فعلی نسخه می‌گیرد و تنظیمات همان تونل را جایگزین می‌کند. سرویس فعال دوباره راه‌اندازی می‌شود و ممکن است ارتباط کوتاهی قطع شود. اگر راه‌اندازی شکست بخورد، مدیر فایل قبلی را برمی‌گرداند و دوباره تلاش می‌کند.
+
+</div>
+
+```bash
+sudo jafar-tunnel restore-archive iran-edge /root/tunnels.tar.gz --dry-run --json
+sudo jafar-tunnel restore-archive iran-edge /root/tunnels.tar.gz
+```
+
+**On main after v0.7.0.** Use a trusted `backup-all` archive. The manager reads it once per command, checks every member and retains only the selected TOML for review. A checksum failure anywhere blocks recovery. An unrelated configuration that was already invalid at backup time can remain in an intact archive. The selected configuration must pass validation and match the existing tunnel name and role.
+
+Preview mode does not contact systemd or write files. Omit `--json` for text. Actual replacement requires confirmation and saves the previous configuration as a private snapshot. An active tunnel restarts with recovery on startup failure. Inactive tunnels remain stopped. Identical configurations cause no changes. The command leaves the archive and other tunnels untouched and does not recreate deleted services.
 
 ### Apply a local configuration
 

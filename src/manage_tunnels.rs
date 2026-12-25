@@ -725,6 +725,7 @@ pub enum ChangeMode {
 pub enum ConfigSource<'a> {
     Backup(&'a str),
     File(&'a Path),
+    Archive(&'a Path),
 }
 
 fn read_candidate(path: &Path) -> Result<String> {
@@ -767,6 +768,11 @@ pub fn review_change(tunnel: &Tunnel, source: ConfigSource<'_>, mode: ChangeMode
             )
         }
         ConfigSource::File(path) => ("Apply", None, read_candidate(path)?),
+        ConfigSource::Archive(path) => (
+            "Restore",
+            None,
+            crate::config_archive::verify::configuration(path, &tunnel.name)?,
+        ),
     };
     let original = fs::read_to_string(&tunnel.config_path)?;
     let plan = crate::preview::ChangePlan::new(tunnel, id, &original, &contents)?;
@@ -814,16 +820,27 @@ fn snapshots_menu(tunnel: &Tunnel) -> Result<()> {
         "Apply local TOML",
         "review a full replacement from a trusted file",
     );
-    match ui::prompt_choice_with_back(3)? {
+    ui::menu_item(
+        4,
+        "Restore from archive",
+        "verify a backup-all file and review this tunnel only",
+    );
+    match ui::prompt_choice_with_back(4)? {
         Some(1) => snapshot(tunnel, false)?,
-        Some(3) => {
-            if let Some(path) = ui::prompt_line("Local TOML file (Enter to cancel): ")? {
+        Some(choice @ (3 | 4)) => {
+            let prompt = if choice == 3 {
+                "Local TOML file (Enter to cancel): "
+            } else {
+                "Private backup archive (Enter to cancel): "
+            };
+            if let Some(path) = ui::prompt_line(prompt)? {
                 if !path.is_empty() {
-                    review_change(
-                        tunnel,
-                        ConfigSource::File(Path::new(&path)),
-                        ChangeMode::Confirm,
-                    )?;
+                    let source = if choice == 3 {
+                        ConfigSource::File(Path::new(&path))
+                    } else {
+                        ConfigSource::Archive(Path::new(&path))
+                    };
+                    review_change(tunnel, source, ChangeMode::Confirm)?;
                 }
             }
         }

@@ -79,6 +79,8 @@ On `main`, use `sudo jafar-tunnel backup-all /root/tunnels.tar.gz` to [save all 
 
 Before recovery, run `sudo jafar-tunnel verify-backup /root/tunnels.tar.gz` to [check archive integrity and configuration validity](docs/OPERATIONS.md#verify-a-portable-backup) without extraction.
 
+To [restore one existing tunnel from the archive](docs/OPERATIONS.md#restore-one-tunnel-from-an-archive), choose **Backups → 4** and review the changes before confirming.
+
 Select a tunnel under **Manage Tunnels → Backups** or use these commands. Replace `BACKUP_ID` with the full string ID returned by the listing. Preview changes before confirming.
 
 ```bash

@@ -7,6 +7,9 @@
 - اعتبارسنجی پیش از راه‌اندازی و فعال‌سازی در بوت، بررسی نتیجهٔ عملیات سرویس در منو و خط فرمان و خروجی JSON برای اسکریپت‌ها.
 - Added [verified service actions](docs/OPERATIONS.md#verified-service-actions) with JSON results and locking against concurrent configuration changes.
 
+- بازیابی انتخابی یک تونل موجود از آرشیو پس از بررسی کامل فایل، با پیش‌نمایش و پشتیبان‌گیری قبل از جایگزینی.
+- Added [`restore-archive`](docs/OPERATIONS.md#restore-one-tunnel-from-an-archive) and Backups option 4 for selective recovery without unpacking other credentials.
+
 - بررسی سلامت آرشیو و اعتبارسنجی دوبارهٔ تنظیمات بدون استخراج یا تغییر سرویس‌ها.
 - Added [`verify-backup`](docs/OPERATIONS.md#verify-a-portable-backup) to distinguish damaged archives from intact backups containing invalid configurations.
 

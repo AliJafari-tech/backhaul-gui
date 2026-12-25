@@ -90,6 +90,8 @@ sudo jafar-tunnel logs iran-edge --lines 100 --follow
 
 پیش از بازیابی، با `sudo jafar-tunnel verify-backup /root/tunnels.tar.gz` [سلامت فایل‌ها و اعتبار تنظیمات](docs/OPERATIONS.md#verify-a-portable-backup) را بدون استخراج بررسی کنید.
 
+برای [بازیابی یک تونل از آرشیو](docs/OPERATIONS.md#restore-one-tunnel-from-an-archive)، در **Backups → ۴** فایل پشتیبان را انتخاب کنید. ابتدا پیش‌نمایش را بررسی کنید. فقط تنظیمات همان تونل جایگزین می‌شود.
+
 در **Manage Tunnels** تونل را انتخاب کنید و وارد **Backups** شوید. در خط فرمان، مقدار کامل `id` را از فهرست پشتیبان‌ها به‌جای `BACKUP_ID` قرار دهید. ابتدا تغییرات را با `--dry-run` ببینید.
 
 </div>
