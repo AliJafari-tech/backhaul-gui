@@ -76,38 +76,11 @@ impl Reservations {
     }
 
     fn add_config(&mut self, value: &toml::Value, udp: bool) {
-        for role in ["server", "client"] {
-            if let Some(port) = value
-                .get(role)
-                .and_then(|v| v.get("web_port"))
-                .and_then(toml::Value::as_integer)
-                .and_then(|n| u16::try_from(n).ok())
-                .filter(|n| *n > 0)
-            {
-                self.ranges.push((port, port));
-            }
-        }
-        let Some(server) = value.get("server") else {
-            return;
-        };
-        if let Some(port) = server
-            .get("bind_addr")
-            .and_then(toml::Value::as_str)
-            .and_then(|addr| addr.rsplit_once(':')?.1.parse().ok())
-        {
-            self.ranges.push((port, port));
-        }
-        if !udp && server.get("transport").and_then(toml::Value::as_str) == Some("udp") {
-            return;
-        }
-        if let Some(rules) = server.get("ports").and_then(toml::Value::as_array) {
-            self.ranges.extend(
-                rules
-                    .iter()
-                    .filter_map(toml::Value::as_str)
-                    .filter_map(forwarding::local_range),
-            );
-        }
+        self.ranges.extend(
+            forwarding::bindings::collect(value)
+                .iter()
+                .filter_map(|binding| binding.range_for(udp)),
+        );
     }
 
     pub fn occupied(&self, port: u16) -> bool {

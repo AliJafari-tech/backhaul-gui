@@ -212,6 +212,20 @@ A failed check can mean the command ran but the resulting state could not be con
 
 Run `sudo jafar-tunnel doctor iran-edge --json` and inspect `tunnels[0].service`. A null service means no status was available. The optional `sub_state` and `result` fields show systemd’s detailed state and last service result. For example, `auto-restart` with `exit-code` means the process exited unsuccessfully and systemd is waiting to retry. Check `sudo jafar-tunnel logs iran-edge --boot -n 80` for the cause. Replace `iran-edge` with your tunnel name.
 
+### Managed port conflicts
+
+<div dir="rtl">
+
+**شاخهٔ اصلی پس از نسخهٔ ۰٫۷٫۰** — اگر یک تونل هنگام شروع با خطای اشغال پورت روبه‌رو می‌شود، از `sudo jafar-tunnel doctor iran-edge` استفاده کنید. نام تونل خودتان را جایگزین کنید. برنامه تنظیمات آن را با دیگر تونل‌های همان میزبان، حتی سرویس‌های خاموش، مقایسه می‌کند.
+
+برای نمونه، پیام `TCP port 31460: bind_addr overlaps forwarding in tunnel west` یعنی پورت شنود این تونل با یکی از قانون‌های انتقال تونل `west` تداخل دارد. پورت محلی را در یکی از دو تنظیم تغییر دهید. اگر پورت شنود سرور عوض می‌شود، نشانی کلاینت و نگاشت NAT را هم بررسی کنید. سپس دوباره عیب‌یابی را اجرا کنید.
+
+</div>
+
+**On main after v0.7.0.** Run `sudo jafar-tunnel doctor --json` for all tunnels or add a name before `--json` to investigate one. Doctor reports one representative conflict per affected tunnel in `issues`. Rerun after each correction. It compares valid, readable configurations on this host, even for stopped services.
+
+The check includes server binds, local forwarding ranges and enabled monitoring ports on either role. UDP servers also need TCP control. TCP forwarding with `accept_udp = true` uses both protocols. Separate explicit interface addresses can share a number. Wildcard binds conservatively overlap all interfaces. Client destinations and forwarding targets are excluded. This comparison does not resolve DNS aliases or inspect unrelated processes.
+
 ### Server port selection
 
 <div dir="rtl">

@@ -5,7 +5,9 @@ use anyhow::{bail, ensure, Context, Result};
 use std::collections::BTreeMap;
 use std::net::IpAddr;
 
-#[derive(Debug)]
+pub mod bindings;
+
+#[derive(Debug, Clone)]
 struct Listener {
     host: Option<String>,
     first: u16,
@@ -83,12 +85,6 @@ fn parse(rule: &str) -> Result<Listener> {
         first,
         last: first,
     })
-}
-
-pub(crate) fn local_range(rule: &str) -> Option<(u16, u16)> {
-    parse(rule)
-        .ok()
-        .map(|listener| (listener.first, listener.last))
 }
 
 pub fn validate<'a>(

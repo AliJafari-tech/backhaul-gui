@@ -1,4 +1,4 @@
-use crate::{config, systemd, tunnels};
+use crate::{config, forwarding::bindings, systemd, tunnels};
 use anyhow::{bail, Context, Result};
 use serde::Serialize;
 use std::{
@@ -66,6 +66,8 @@ pub struct Report {
     pub service: Option<systemd::UnitStatus>,
     pub issues: Vec<String>,
     pub running_core: RunningCore,
+    #[serde(skip)]
+    bindings: Vec<bindings::Binding>,
 }
 
 pub fn inspect(name: &str, path: &Path, service: Option<systemd::UnitStatus>) -> Report {
@@ -81,6 +83,7 @@ pub fn inspect(name: &str, path: &Path, service: Option<systemd::UnitStatus>) ->
         ),
         service,
         issues: vec![],
+        bindings: vec![],
     };
     match report.running_core {
         RunningCore::Replaced => report.issues.push("running core was replaced on disk: check compatibility and restart this tunnel when ready".into()),
@@ -136,6 +139,7 @@ fn inspect_file(path: &Path, report: &mut Report) -> Result<()> {
     let contents =
         fs::read_to_string(path).context("cannot read config: check permissions and encoding")?;
     let (summary, value) = tunnels::validated_document(&contents)?;
+    report.bindings = bindings::collect(&value);
     report.issues.extend(summary.warnings);
     report.role = Some(summary.role.label());
     report.transport = Some(summary.transport.clone());
@@ -190,26 +194,53 @@ pub fn inventory(filter: Option<&str>) -> Result<Vec<Report>> {
         let Some(name) = path.file_stem().and_then(|s| s.to_str()) else {
             continue;
         };
-        if filter.is_some_and(|f| f != name) {
-            continue;
-        }
         let Ok(unit) = systemd::service_name(name) else {
             continue;
         };
         configs.push((name.to_owned(), path, unit));
     }
     if let Some(name) = filter {
-        if configs.is_empty() {
+        if !configs.iter().any(|(entry, _, _)| entry == name) {
             bail!("No managed tunnel named {name}");
         }
     }
     configs.sort_by(|a, b| a.0.cmp(&b.0));
-    let units: Vec<_> = configs.iter().map(|(_, _, unit)| unit.as_str()).collect();
+    let units: Vec<_> = configs
+        .iter()
+        .filter(|(name, _, _)| filter.is_none_or(|f| f == name))
+        .map(|(_, _, unit)| unit.as_str())
+        .collect();
     let mut states = systemd::inventory_statuses(&units);
-    Ok(configs
-        .into_iter()
-        .map(|(name, path, unit)| inspect(&name, &path, states.remove(&unit)))
-        .collect())
+    let mut rows = Vec::new();
+    let mut peers = Vec::new();
+    for (name, path, unit) in configs {
+        if filter.is_some_and(|f| f != name) {
+            // Include other managed sockets without querying unrelated services.
+            if path.symlink_metadata().is_ok_and(|m| m.is_file()) {
+                if let Some((_, value)) = fs::read_to_string(path)
+                    .ok()
+                    .and_then(|s| tunnels::validated_document(&s).ok())
+                {
+                    peers.push((name, bindings::collect(&value)));
+                }
+            }
+        } else {
+            rows.push(inspect(&name, &path, states.remove(&unit)));
+        }
+    }
+    let mut overlaps = bindings::conflicts(
+        rows.iter()
+            .map(|r| (r.name.as_str(), r.bindings.as_slice()))
+            .chain(
+                peers
+                    .iter()
+                    .map(|(name, list)| (name.as_str(), list.as_slice())),
+            ),
+    );
+    for row in &mut rows {
+        row.issues.extend(overlaps.remove(&row.name));
+    }
+    Ok(rows)
 }
 
 pub fn print_report(rows: &[Report], doctor: bool, json: bool) -> Result<bool> {

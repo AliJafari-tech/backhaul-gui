@@ -70,7 +70,7 @@ On `main`, the menu and CLI verify service actions against systemd. Add `--json`
 
 After a core update on `main`, check the [CORE column](docs/OPERATIONS.md#running-core) with `sudo jafar-tunnel status`. A `replaced` service still runs the executable that was replaced on disk.
 
-Doctor checks local service state, the core executable, config structure and permissions, token presence and TLS files. Exit codes are `0` for success, `1` for command errors and `2` for findings from `doctor`, `core-status` or `check-pair`. JSON reports omit tokens. Review endpoints and raw log entries before sharing.
+Doctor checks local service state, the core executable, config structure and permissions, token presence and TLS files. On `main` it also identifies [port conflicts across tunnels](docs/OPERATIONS.md#managed-port-conflicts). Exit codes are `0` for success, `1` for command errors and `2` for findings from `doctor`, `core-status` or `check-pair`. JSON reports omit tokens. Review endpoints and raw log entries before sharing.
 
 ## Back up and restore
 
