@@ -243,27 +243,40 @@ pub fn inventory(filter: Option<&str>) -> Result<Vec<Report>> {
     Ok(rows)
 }
 
-pub fn print_report(rows: &[Report], doctor: bool, json: bool) -> Result<bool> {
-    let ready = core_ready();
-    let healthy = ready && rows.iter().all(|row| row.issues.is_empty());
-    if json {
-        println!(
-            "{}",
-            serde_json::to_string(&serde_json::json!({
-                "core_ready": ready, "healthy":healthy, "tunnels":rows
-            }))?
-        );
-    } else {
+#[derive(Serialize)]
+pub struct Snapshot<'a> {
+    pub core_ready: bool,
+    pub healthy: bool,
+    pub tunnels: &'a [Report],
+}
+
+impl<'a> Snapshot<'a> {
+    pub fn new(rows: &'a [Report]) -> Self {
+        let ready = core_ready();
+        Self {
+            core_ready: ready,
+            healthy: ready && rows.iter().all(|row| row.issues.is_empty()),
+            tunnels: rows,
+        }
+    }
+
+    pub fn table(&self, out: &mut impl std::io::Write, doctor: bool) -> std::io::Result<()> {
+        let rows = self.tunnels;
+        let ready = self.core_ready;
         if !ready {
-            println!("Core missing or not executable. Open Update to install Backhaul.");
+            writeln!(
+                out,
+                "Core missing or not executable. Open Update to install Backhaul."
+            )?;
         }
         if rows.is_empty() {
-            println!("No managed tunnels found.");
+            writeln!(out, "No managed tunnels found.")?;
         } else {
-            println!(
+            writeln!(
+                out,
                 "{:<20} {:<7} {:<8} {:<12} {:<10} {:<9} {:>8} {:>9}  ENDPOINT",
                 "NAME", "ROLE", "LINK", "STATE", "BOOT", "CORE", "RESTARTS", "MEMORY"
-            );
+            )?;
         }
         for r in rows {
             let state = r.service.as_ref();
@@ -271,7 +284,8 @@ pub fn print_report(rows: &[Report], doctor: bool, json: bool) -> Result<bool> {
             let memory = state
                 .and_then(|s| s.memory_bytes)
                 .map(|v| format!("{:.1} MiB", v as f64 / 1048576.0));
-            println!(
+            writeln!(
+                out,
                 "{:<20} {:<7} {:<8} {:<12} {:<10} {:<9} {:>8} {:>9}  {}",
                 r.name,
                 r.role.unwrap_or("-"),
@@ -282,10 +296,10 @@ pub fn print_report(rows: &[Report], doctor: bool, json: bool) -> Result<bool> {
                 restarts.as_deref().unwrap_or("-"),
                 memory.as_deref().unwrap_or("-"),
                 r.endpoint.as_deref().unwrap_or("-")
-            );
+            )?;
             if doctor {
                 for issue in &r.issues {
-                    println!("  ! {issue}");
+                    writeln!(out, "  ! {issue}")?;
                 }
             }
         }
@@ -293,13 +307,24 @@ pub fn print_report(rows: &[Report], doctor: bool, json: bool) -> Result<bool> {
             .iter()
             .filter(|r| r.service.as_ref().is_some_and(|s| s.active == "active"))
             .count();
-        println!(
+        writeln!(
+            out,
             "{active}/{} active, {} need attention",
             rows.len(),
             rows.iter().filter(|r| !r.issues.is_empty()).count()
-        );
+        )?;
+        Ok(())
     }
-    Ok(!doctor || healthy)
+}
+
+pub fn print_report(rows: &[Report], doctor: bool, json: bool) -> Result<bool> {
+    let report = Snapshot::new(rows);
+    if json {
+        println!("{}", serde_json::to_string(&report)?);
+    } else {
+        report.table(&mut std::io::stdout().lock(), doctor)?;
+    }
+    Ok(!doctor || report.healthy)
 }
 
 #[cfg(test)]

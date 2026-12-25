@@ -60,6 +60,7 @@ sudo jafar-tunnel logs iran-edge --lines 100 --follow
 | [Suggest a server port](docs/OPERATIONS.md#server-port-selection) (currently on `main` only) | `sudo jafar-tunnel suggest-port udp --json` |
 | Inspect state, memory and automatic restarts | `sudo jafar-tunnel status iran-edge --json` |
 | [Check the core and rollback copy](docs/OPERATIONS.md#offline-core-status) (currently on `main`) | `sudo jafar-tunnel core-status --json` |
+| [Monitor live status](docs/OPERATIONS.md#live-status) (on `main`) | `sudo jafar-tunnel watch --interval 5` |
 | Check all tunnels | `sudo jafar-tunnel doctor --json` |
 | Validate a local file | `jafar-tunnel validate ./client.toml` |
 | [Compare both peers offline](docs/OPERATIONS.md#offline-peer-checks) (currently on `main`) | `jafar-tunnel check-pair server.toml client.toml` |

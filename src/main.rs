@@ -21,6 +21,7 @@ mod tunnel_menu;
 mod tunnels;
 mod ui;
 mod updater;
+mod watch;
 
 use std::process::ExitCode;
 

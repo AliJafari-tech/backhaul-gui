@@ -14,6 +14,10 @@ Usage: jafar-tunnel [COMMAND]
   suggest-port tcp|udp [--json]  Suggest a server listen port from 31460
   list [--json]                  List managed tunnels
   status [NAME] [--json]         Show service state, loaded core, memory and restarts
+  watch [NAME] [options]         Refresh status until Ctrl+C
+    --interval SECONDS           Delay between reports (1-3600, default 5)
+    --count N                    Stop after N reports
+    --json                       One JSON object per line
   doctor [NAME] [--json]         Check core, settings, permissions and services
   core-status [--json]           Check installed Backhaul and rollback offline
   validate FILE [--json]         Check a local Backhaul TOML without installing
@@ -94,6 +98,7 @@ pub fn run(args: &[&str]) -> Result<bool> {
                 }
             }
         }
+        ["watch", options @ ..] => crate::watch::run(options)?,
         [command @ ("list" | "status" | "doctor"), options @ ..] => {
             let (options, json) = match options.strip_suffix(&["--json"]) {
                 Some(rest) => (rest, true),

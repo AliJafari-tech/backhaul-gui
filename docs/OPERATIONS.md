@@ -314,6 +314,25 @@ sudo jafar-tunnel restart iran-edge --json
 
 A failed check can mean the command ran but the resulting state could not be confirmed. Inspect `sudo jafar-tunnel status iran-edge` and recent logs before retrying. These checks cover local systemd state only. They do not verify traffic through the tunnel.
 
+### Live status
+
+<div dir="rtl">
+
+**شاخهٔ اصلی پس از نسخهٔ ۰٫۷٫۰** — دستور اول وضعیت همهٔ تونل‌ها را هر پنج ثانیه به‌روز می‌کند. برای توقف `Ctrl+C` را بزنید. دستور دوم شش گزارش از تونل `iran-edge` با فاصلهٔ دو ثانیه می‌گیرد و سپس خارج می‌شود. در هر گزارش، تغییر وضعیت سرویس، شناسهٔ پردازش و شمارندهٔ راه‌اندازی مجدد را نسبت به نمونهٔ قبلی می‌بینید. این دستور سرویس‌ها را تغییر نمی‌دهد.
+
+</div>
+
+```bash
+sudo jafar-tunnel watch
+sudo jafar-tunnel watch iran-edge --interval 2 --count 6 --json
+```
+
+**On main after v0.7.0.** The first sample appears immediately. Choose a delay of 1–3600 seconds between reports with `--interval` (default 5). Set `--count` to a positive number or leave it out to monitor until Ctrl+C. A terminal refreshes in place. Redirected output keeps every report.
+
+With `--json`, each line is a separate status object with `sample`, `observed_unix` in seconds and a `changes` list. The first list is empty. Later samples report changes in activity, restart counters and available PIDs. Watching all tunnels also reports additions and removals. A named watch exits with an error if its config disappears.
+
+Inspect `healthy` and individual tunnel issues for each sample. A completed watch can include unhealthy samples. Brief changes between samples can be missed. Use the journal for a detailed history.
+
 ### Service diagnostics
 
 **On main after v0.7.0.** The menu, `list`, `status` and `doctor` read systemd in groups of up to 64 services. A missing service can still leave usable results for the others. If systemd is unavailable, the manager continues checking local files.

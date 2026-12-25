@@ -7,6 +7,9 @@
 - اعتبارسنجی پیش از راه‌اندازی و فعال‌سازی در بوت، بررسی نتیجهٔ عملیات سرویس در منو و خط فرمان و خروجی JSON برای اسکریپت‌ها.
 - Added [verified service actions](docs/OPERATIONS.md#verified-service-actions) with JSON results and locking against concurrent configuration changes.
 
+- پایش زندهٔ وضعیت، حافظه، تغییر شناسهٔ پردازش و شمارندهٔ راه‌اندازی مجدد با فاصله و تعداد نمونهٔ قابل تنظیم.
+- Added [`watch`](docs/OPERATIONS.md#live-status) for live terminal monitoring or timestamped JSON Lines with changes since the previous sample.
+
 - بازسازی تونل حذف‌شده یا انتقال به میزبان جدید از آرشیو، با پیش‌نمایش و بدون اجرای خودکار سرویس.
 - Added [`import-archive`](docs/OPERATIONS.md#recreate-a-missing-tunnel) for absent tunnels. Verified archive reports now list available tunnel names.
 
