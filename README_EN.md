@@ -56,6 +56,7 @@ sudo jafar-tunnel logs iran-edge --lines 100 --follow
 | --- | --- |
 | Open the menu | `sudo jafar-tunnel` |
 | See every command | `jafar-tunnel --help` |
+| [Command help and Bash completion](docs/OPERATIONS.md#bash-completion) (on `main`) | `jafar-tunnel help logs` |
 | List local addresses | `jafar-tunnel addresses --json` |
 | [Suggest a server port](docs/OPERATIONS.md#server-port-selection) (currently on `main` only) | `sudo jafar-tunnel suggest-port udp --json` |
 | Inspect state, memory and automatic restarts | `sudo jafar-tunnel status iran-edge --json` |

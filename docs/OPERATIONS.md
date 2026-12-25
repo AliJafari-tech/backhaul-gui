@@ -314,6 +314,24 @@ sudo jafar-tunnel restart iran-edge --json
 
 A failed check can mean the command ran but the resulting state could not be confirmed. Inspect `sudo jafar-tunnel status iran-edge` and recent logs before retrying. These checks cover local systemd state only. They do not verify traffic through the tunnel.
 
+### Bash completion
+
+<div dir="rtl">
+
+**شاخهٔ اصلی پس از نسخهٔ ۰٫۷٫۰** — با دو دستور اول، راهنمای هر فرمان را بدون اجرای آن ببینید. دستور سوم تکمیل خودکار را فقط در نشست فعلی Bash فعال می‌کند. سپس `jafar-tunnel log` را بنویسید و Tab بزنید. نام تونل‌ها فقط وقتی پیشنهاد می‌شود که کاربر فعلی بتواند پوشهٔ تنظیمات را فهرست کند. نیازی به تغییر مجوز پوشه نیست.
+
+</div>
+
+```bash
+jafar-tunnel help logs
+jafar-tunnel restore-archive --help
+source <(jafar-tunnel completion bash)
+```
+
+**On main after v0.7.0.** Use `--help` for the grouped command list or append `-h` to a command for details. Help runs without reading a configuration or contacting systemd.
+
+The last line enables completion in this Bash session only. Type `jafar-tunnel log` and press Tab. Completion suggests commands, options, paths and tunnel names visible to your shell. It reads filenames without opening configs or invoking sudo. Leave private directory permissions in place. To unload, run `complete -r jafar-tunnel`.
+
 ### Live status
 
 <div dir="rtl">

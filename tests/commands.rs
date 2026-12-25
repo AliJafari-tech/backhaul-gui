@@ -254,3 +254,79 @@ fn checks_peer_files_offline_and_distinguishes_findings_from_read_errors() {
         assert_eq!(fs::read_to_string(client).ok(), data);
     }
 }
+
+#[test]
+fn command_help_precedes_any_service_or_file_access() {
+    for topic in ["restart", "logs", "import-archive", "watch", "completion"] {
+        let direct = cli(&[topic, "--help"]);
+        let help = cli(&["help", topic]);
+        assert!(direct.status.success() && help.status.success());
+        assert_eq!(direct.stdout, help.stdout);
+        let text = String::from_utf8(direct.stdout).unwrap();
+        assert!(text.contains(&format!("Usage: jafar-tunnel {topic}")));
+    }
+    assert!(String::from_utf8(cli(&["logs", "-h"]).stdout)
+        .unwrap()
+        .contains("--since-minutes"));
+    assert_eq!(cli(&["help", "unknown"]).status.code(), Some(1));
+}
+
+#[test]
+fn generated_bash_completion_handles_names_options_and_files_without_services() {
+    use std::os::unix::fs::symlink;
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let output = cli(&["completion", "bash"]);
+    assert!(output.status.success());
+    let script = String::from_utf8(output.stdout)
+        .unwrap()
+        .replace("/opt/jafar-tunnel/configs/", "./");
+    fs::write(root.join("completion.bash"), script).unwrap();
+    fs::write(root.join("edge-one.toml"), "token='secret'").unwrap();
+    fs::write(root.join("invalid--name.toml"), "").unwrap();
+    fs::write(root.join("two words.link"), "").unwrap();
+    symlink("edge-one.toml", root.join("alias.toml")).unwrap();
+    let bash = Command::new("bash")
+        .args([
+            "--noprofile",
+            "--norc",
+            "-c",
+            r#"
+        set -eu
+        source ./completion.bash
+        PATH=/nonexistent
+        check() {
+            local expected=$1
+            shift
+            COMP_WORDS=(jafar-tunnel "$@")
+            COMP_CWORD=$(( ${#COMP_WORDS[@]} - 1 ))
+            _jafar_tunnel_complete
+            [[ "${COMPREPLY[*]}" == "$expected" ]] || {
+                printf 'Expected %s, got %s\n' "$expected" "${COMPREPLY[*]}" >&2
+                exit 1
+            }
+        }
+        check 'backup-all' backup-a
+        check 'edge-one' restart ''
+        check 'warning' logs edge-one --priority w
+        check '' logs edge-one --boot --b
+        check 'fast' export-link edge-one host : 443 f
+        check 'two words.link' inspect-link two
+        check '--dry-run' restore edge-one 123 --
+        check '--json' restore-archive edge-one backup.tar.gz --dry-run --
+        check 'udp' suggest-port u
+        check '' addresses --json --
+        check '--json' addresses --public --
+        check 'bash' completion ''
+    "#,
+        ])
+        .current_dir(root)
+        .env_remove("BASH_ENV")
+        .output()
+        .unwrap();
+    assert!(
+        bash.status.success(),
+        "{}",
+        String::from_utf8_lossy(&bash.stderr)
+    );
+}

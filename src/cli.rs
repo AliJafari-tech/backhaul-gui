@@ -6,53 +6,14 @@ use crate::{
 use anyhow::{bail, Context, Result};
 use std::{fs, path::Path};
 
-const HELP: &str = "Jafar Tunnel  |  Backhaul manager
-
-Usage: jafar-tunnel [COMMAND]
-  (no arguments)                 Open the interactive menu
-  addresses [--public] [--json]  List local IPs, optionally query public IPv4
-  suggest-port tcp|udp [--json]  Suggest a server listen port from 31460
-  list [--json]                  List managed tunnels
-  status [NAME] [--json]         Show service state, loaded core, memory and restarts
-  watch [NAME] [options]         Refresh status until Ctrl+C
-    --interval SECONDS           Delay between reports (1-3600, default 5)
-    --count N                    Stop after N reports
-    --json                       One JSON object per line
-  doctor [NAME] [--json]         Check core, settings, permissions and services
-  core-status [--json]           Check installed Backhaul and rollback offline
-  validate FILE [--json]         Check a local Backhaul TOML without installing
-  check-pair SERVER CLIENT [--json]  Compare server and client TOML offline
-  check-pair SERVER --link FILE [--json]  Check an exported link against server TOML
-  inspect-link FILE [--json]     Check a private setup file without installing
-  export-link NAME HOST:PORT PRESET FILE
-                                 Save a private Kharej link to a new absolute path
-                                 Presets: eco, fast, aggressive, ultraspeed
-  logs NAME [options]            Read the journal for a managed tunnel
-    -n, --lines N                Last 1-10000 entries (default 50)
-    -f, --follow                 Follow new entries until Ctrl+C
-    -b, --boot                   Current boot only
-    -p, --priority LEVEL         error, warning or info and more severe entries
-    --since-minutes N            Last 1-525600 minutes
-  start|stop|restart NAME [--json]  Control and verify a service as root
-  enable|disable NAME [--json]   Set and verify startup at boot as root
-  verify-backup FILE [--json]    Verify a portable archive without extracting
-  backup-all FILE [--json]       Save all configs to a new absolute .tar.gz path
-  backup NAME [--json]           Save a private configuration snapshot as root
-  backups NAME [--json]          List available snapshots as root
-  apply NAME FILE [--dry-run [--json]]  Review a replacement TOML as root
-  import-archive NAME FILE [--dry-run [--json]]  Recreate a missing tunnel stopped
-  restore-archive NAME FILE [--dry-run [--json]]  Restore one existing tunnel
-  restore NAME ID                Restore a snapshot after confirmation as root
-  restore NAME ID --dry-run [--json]  Preview only as root
-  --version                      Print manager version
-  --help                         Show this help
-
-Exit codes: 0 success, 1 command error, 2 diagnostic findings.";
+mod help;
 
 pub fn run(args: &[&str]) -> Result<bool> {
     match args {
         [] => crate::app::App::new().run()?,
-        ["--help" | "-h" | "help"] => println!("{HELP}"),
+        ["--help" | "-h" | "help"] => help::show(None)?,
+        ["help", command] | [command, "--help" | "-h"] => help::show(Some(command))?,
+        ["completion", "bash"] => help::bash(),
         ["--version" | "-V"] => println!("jafar-tunnel {}", env!("CARGO_PKG_VERSION")),
         ["suggest-port", protocol @ ("tcp" | "udp")]
         | ["suggest-port", protocol @ ("tcp" | "udp"), "--json"] => {

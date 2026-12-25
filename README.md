@@ -67,6 +67,7 @@ sudo jafar-tunnel logs iran-edge --lines 100 --follow
 | کار | دستور |
 | --- | --- |
 | راهنمای همهٔ دستورها | `jafar-tunnel --help` |
+| [راهنمای یک دستور و تکمیل خودکار در Bash](docs/OPERATIONS.md#bash-completion) (روی `main`) | `jafar-tunnel help logs` |
 | دیدن آدرس‌های محلی | `jafar-tunnel addresses --json` |
 | [پیشنهاد پورت سرور](docs/OPERATIONS.md#server-port-selection) (فعلاً فقط روی `main`) | `sudo jafar-tunnel suggest-port udp --json` |
 | وضعیت، حافظه و ری‌استارت‌های خودکار | `sudo jafar-tunnel status iran-edge --json` |
