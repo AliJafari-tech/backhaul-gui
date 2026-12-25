@@ -63,6 +63,7 @@ sudo jafar-tunnel logs iran-edge --lines 100 --follow
 | Check all tunnels | `sudo jafar-tunnel doctor --json` |
 | Validate a local file | `jafar-tunnel validate ./client.toml` |
 | [Compare both peers offline](docs/OPERATIONS.md#offline-peer-checks) (currently on `main`) | `jafar-tunnel check-pair server.toml client.toml` |
+| [Preview a local replacement](docs/OPERATIONS.md#apply-a-local-configuration) (on `main`) | `sudo jafar-tunnel apply iran-edge server.toml --dry-run` |
 | Restart one service | `sudo jafar-tunnel restart iran-edge` |
 | Enable startup at boot | `sudo jafar-tunnel enable iran-edge` |
 

@@ -33,6 +33,7 @@ Usage: jafar-tunnel [COMMAND]
   enable|disable NAME [--json]   Set and verify startup at boot as root
   backup NAME [--json]           Save a private configuration snapshot as root
   backups NAME [--json]          List available snapshots as root
+  apply NAME FILE [--dry-run [--json]]  Review a replacement TOML as root
   restore NAME ID                Restore a snapshot after confirmation as root
   restore NAME ID --dry-run [--json]  Preview only as root
   --version                      Print manager version
@@ -138,15 +139,20 @@ pub fn run(args: &[&str]) -> Result<bool> {
         ["backups", name] | ["backups", name, "--json"] => {
             manage_tunnels::list_snapshots(&tunnels::managed(name)?, args.len() == 3)?;
         }
-        ["restore", name, id, options @ ..] => {
-            use manage_tunnels::RestoreMode;
+        [command @ ("apply" | "restore"), name, input, options @ ..] => {
+            use manage_tunnels::{ChangeMode, ConfigSource};
             let mode = match options {
-                [] => RestoreMode::Confirm,
-                ["--dry-run"] => RestoreMode::Preview,
-                ["--dry-run", "--json"] => RestoreMode::JsonPreview,
-                _ => bail!("Use restore NAME ID --dry-run --json for a read-only JSON preview"),
+                [] => ChangeMode::Confirm,
+                ["--dry-run"] => ChangeMode::Preview,
+                ["--dry-run", "--json"] => ChangeMode::JsonPreview,
+                _ => bail!("Use --dry-run --json for a read-only JSON preview"),
             };
-            manage_tunnels::restore_snapshot(&tunnels::managed(name)?, id, mode)?
+            let source = if *command == "apply" {
+                ConfigSource::File(Path::new(input))
+            } else {
+                ConfigSource::Backup(input)
+            };
+            manage_tunnels::review_change(&tunnels::managed(name)?, source, mode)?
         }
         [verb @ ("start" | "stop" | "restart" | "enable" | "disable"), name, options @ ..] => {
             let json = match options {
@@ -200,6 +206,8 @@ mod tests {
             &["suggest-port", "tcp", "--apply"],
             &["doctor", "../bad"],
             &["logs", "--all"],
+            &["apply", "edge", "candidate", "--json"],
+            &["apply", "edge", "candidate", "--yes"],
             &["restore", "../bad", "0"],
             &["restore", "edge", "1", "--json"],
             &["restore", "edge", "1", "--dry-run", "--yes"],

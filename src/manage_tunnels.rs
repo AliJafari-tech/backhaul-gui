@@ -716,25 +716,61 @@ pub fn list_snapshots(tunnel: &Tunnel, json: bool) -> Result<Vec<crate::preview:
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub enum RestoreMode {
+pub enum ChangeMode {
     Confirm,
     Preview,
     JsonPreview,
 }
 
-pub fn restore_snapshot(tunnel: &Tunnel, id: &str, mode: RestoreMode) -> Result<()> {
-    require_root()?;
-    let dir = backup_dir(tunnel);
-    if !snapshot_ids(&dir)?
-        .iter()
-        .any(|value| value.to_string() == id)
-    {
-        bail!("Unknown configuration backup ID");
+pub enum ConfigSource<'a> {
+    Backup(&'a str),
+    File(&'a Path),
+}
+
+fn read_candidate(path: &Path) -> Result<String> {
+    use std::{io::Read, os::unix::fs::OpenOptionsExt};
+    let mut file = fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK | libc::O_NOCTTY)
+        .open(path)
+        .context("Cannot open proposed configuration")?;
+    let metadata = file.metadata()?;
+    if !metadata.is_file() {
+        bail!("Expected a regular configuration file");
     }
+    if metadata.permissions().mode() & 0o022 != 0 {
+        bail!(
+            "Proposed configuration is writable by other users. Restrict its permissions to 0600"
+        );
+    }
+    let mut contents = String::new();
+    file.read_to_string(&mut contents)
+        .context("Cannot read proposed configuration as UTF-8")?;
+    Ok(contents)
+}
+
+pub fn review_change(tunnel: &Tunnel, source: ConfigSource<'_>, mode: ChangeMode) -> Result<()> {
+    require_root()?;
+    let (verb, id, contents) = match source {
+        ConfigSource::Backup(id) => {
+            let dir = backup_dir(tunnel);
+            if !snapshot_ids(&dir)?
+                .iter()
+                .any(|value| value.to_string() == id)
+            {
+                bail!("Unknown configuration backup ID");
+            }
+            (
+                "Restore",
+                Some(id),
+                read_candidate(&dir.join(format!("config-{id}.bak")))?,
+            )
+        }
+        ConfigSource::File(path) => ("Apply", None, read_candidate(path)?),
+    };
     let original = fs::read_to_string(&tunnel.config_path)?;
-    let contents = fs::read_to_string(dir.join(format!("config-{id}.bak")))?;
-    let plan = crate::preview::RestorePlan::new(tunnel, id, &original, &contents)?;
-    if mode == RestoreMode::JsonPreview {
+    let plan = crate::preview::ChangePlan::new(tunnel, id, &original, &contents)?;
+    if mode == ChangeMode::JsonPreview {
         println!("{}", serde_json::to_string(&plan)?);
         return Ok(());
     }
@@ -743,7 +779,7 @@ pub fn restore_snapshot(tunnel: &Tunnel, id: &str, mode: RestoreMode) -> Result<
         return Ok(());
     }
     println!(
-        "Restore {} | {} | {} | {}",
+        "{verb} {} | {} | {} | {}",
         plan.name, plan.role, plan.transport, plan.endpoint
     );
     for warning in &plan.warnings {
@@ -752,13 +788,17 @@ pub fn restore_snapshot(tunnel: &Tunnel, id: &str, mode: RestoreMode) -> Result<
     for change in &plan.changes {
         ui::info(change);
     }
-    if mode == RestoreMode::Preview {
+    if mode == ChangeMode::Preview {
         ui::info("Preview only. No files or services changed.");
         return Ok(());
     }
     ui::warning("The current config will be backed up. An active tunnel will restart.");
-    if !ui::prompt_line("Restore this configuration? [y/N]: ")?.is_some_and(|v| is_yes(&v)) {
-        ui::info("Restore cancelled.");
+    if id.is_none() {
+        ui::warning("This replaces the entire file, including hidden settings. Only apply a trusted configuration.");
+    }
+    if !ui::prompt_line(&format!("{verb} this configuration? [y/N]: "))?.is_some_and(|v| is_yes(&v))
+    {
+        ui::info(&format!("{verb} cancelled."));
         return Ok(());
     }
     apply_config(tunnel, &original, &contents)
@@ -769,13 +809,33 @@ fn snapshots_menu(tunnel: &Tunnel) -> Result<()> {
     ui::draw_section("CONFIG BACKUPS");
     ui::menu_item(1, "Create backup", "save current settings");
     ui::menu_item(2, "Browse and restore", "newest first");
-    match ui::prompt_choice_with_back(2)? {
+    ui::menu_item(
+        3,
+        "Apply local TOML",
+        "review a full replacement from a trusted file",
+    );
+    match ui::prompt_choice_with_back(3)? {
         Some(1) => snapshot(tunnel, false)?,
+        Some(3) => {
+            if let Some(path) = ui::prompt_line("Local TOML file (Enter to cancel): ")? {
+                if !path.is_empty() {
+                    review_change(
+                        tunnel,
+                        ConfigSource::File(Path::new(&path)),
+                        ChangeMode::Confirm,
+                    )?;
+                }
+            }
+        }
         Some(2) => {
             let ids = list_snapshots(tunnel, false)?;
             if !ids.is_empty() {
                 if let Some(n @ 1..) = ui::prompt_choice_with_back(ids.len())? {
-                    restore_snapshot(tunnel, &ids[n - 1].id, RestoreMode::Confirm)?;
+                    review_change(
+                        tunnel,
+                        ConfigSource::Backup(&ids[n - 1].id),
+                        ChangeMode::Confirm,
+                    )?;
                 }
             }
         }
@@ -922,6 +982,22 @@ mod tests {
 #[cfg(test)]
 mod snapshot_tests {
     use super::*;
+    #[test]
+    fn local_config_reader_rejects_symlinks_directories_and_shared_writes() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let path = dir.path().join("candidate.toml");
+        let alias = dir.path().join("alias");
+        fs::write(&path, "[client]")?;
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o600))?;
+        std::os::unix::fs::symlink(&path, &alias)?;
+        assert_eq!(read_candidate(&path)?, "[client]");
+        assert!(read_candidate(&alias).is_err());
+        assert!(read_candidate(dir.path()).is_err());
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o660))?;
+        assert!(read_candidate(&path).is_err());
+        Ok(())
+    }
+
     #[test]
     fn only_regular_config_snapshots_are_listed_newest_first() -> Result<()> {
         let directory = tempfile::tempdir()?;

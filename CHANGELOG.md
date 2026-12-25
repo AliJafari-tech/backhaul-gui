@@ -7,6 +7,9 @@
 - اعتبارسنجی پیش از راه‌اندازی و فعال‌سازی در بوت، بررسی نتیجهٔ عملیات سرویس در منو و خط فرمان و خروجی JSON برای اسکریپت‌ها.
 - Added [verified service actions](docs/OPERATIONS.md#verified-service-actions) with JSON results and locking against concurrent configuration changes.
 
+- جایگزینی تنظیمات تونل با فایل محلی، همراه با پیش‌نمایش، تأیید، پشتیبان‌گیری و بازیابی خودکار در صورت شکست راه‌اندازی مجدد.
+- Added [`apply NAME FILE`](docs/OPERATIONS.md#apply-a-local-configuration) and a corresponding Backups menu action. Apply and restore previews now flag missing explicit tokens.
+
 - تشخیص تداخل پورت شنود، پایش و بازه‌های انتقال بین تونل‌های یک میزبان، حتی برای سرویس‌های متوقف‌شده.
 - Doctor now reports [conflicting local ports](docs/OPERATIONS.md#managed-port-conflicts) across managed configurations, including TCP control sockets for UDP tunnels.
 

@@ -105,6 +105,27 @@ Success returns `valid`, `version`, `name`, `endpoint`, `transport` and `preset`
 
 To install, run `sudo jafar-tunnel`, select **Create Kharej → 3. Private link file**, enter the path and review the confirmation. The original file stays in place. Keep it private.
 
+### Apply a local configuration
+
+<div dir="rtl">
+
+**شاخهٔ اصلی پس از نسخهٔ ۰٫۷٫۰** — برای جایگزینی تنظیمات یک تونل موجود، از منوی **Manage Tunnels → Backups → 3. Apply local TOML** یا دستورهای زیر استفاده کنید. فایل پیشنهادی باید هم‌نقش با تونل باشد. فقط فایل مورد اعتماد را انتخاب کنید. کل فایل، از جمله تنظیماتی که در پیش‌نمایش مخفی‌اند، جایگزین می‌شود.
+
+دستور اول فقط تفاوت‌ها را نشان می‌دهد. دستور دوم پس از تأیید، از فایل فعلی نسخهٔ پشتیبان می‌گیرد و اگر سرویس فعال باشد، آن را دوباره راه‌اندازی می‌کند. این کار ممکن است ارتباط را موقتاً قطع کند. اگر راه‌اندازی شکست بخورد، مدیر تنظیمات قبلی را برمی‌گرداند و دوباره تلاش می‌کند.
+
+</div>
+
+```bash
+sudo jafar-tunnel apply iran-edge /root/server.toml --dry-run --json
+sudo jafar-tunnel apply iran-edge /root/server.toml
+```
+
+**On main after v0.7.0.** Use a trusted, complete TOML for an existing tunnel of the same role. The manager rejects symlinks, non-regular files and files writable by group or others. Keep the candidate private, preferably mode `0600`. Review the original file yourself because the preview hides credentials, paths and custom values.
+
+The first command validates and compares without writing files or contacting systemd. Omit `--json` for text. The second asks for confirmation and applies the exact bytes reviewed in that invocation. If the managed file changed during review, the manager stops. Identical files cause no backup or restart.
+
+After confirmation the manager saves a snapshot and atomically installs the replacement with mode `0600`. An active service restarts and may briefly interrupt traffic. If startup fails, the manager restores the prior file and retries the service. Inactive tunnels stay inactive. Verify both peers after any endpoint, transport or token changes.
+
 ### Snapshot automation
 
 <div dir="rtl">

@@ -74,6 +74,7 @@ sudo jafar-tunnel logs iran-edge --lines 100 --follow
 | بررسی همهٔ تونل‌ها | `sudo jafar-tunnel doctor --json` |
 | بررسی فایل بدون نصب | `jafar-tunnel validate ./client.toml` |
 | [تطبیق دو سمت تونل](docs/OPERATIONS.md#offline-peer-checks) (فعلاً روی `main`) | `jafar-tunnel check-pair server.toml client.toml` |
+| [پیش‌نمایش جایگزینی تنظیمات](docs/OPERATIONS.md#apply-a-local-configuration) (روی `main`) | `sudo jafar-tunnel apply iran-edge server.toml --dry-run` |
 | راه‌اندازی مجدد یک تونل | `sudo jafar-tunnel restart iran-edge` |
 | اجرای خودکار در بوت | `sudo jafar-tunnel enable iran-edge` |
 

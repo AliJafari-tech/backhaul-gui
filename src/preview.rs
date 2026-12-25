@@ -57,9 +57,10 @@ impl BackupInfo {
 
 /// A preview never holds raw TOML, credentials or unvalidated field values.
 #[derive(Serialize)]
-pub struct RestorePlan<'a> {
+pub struct ChangePlan<'a> {
     pub name: &'a str,
-    pub id: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub id: Option<&'a str>,
     pub role: &'static str,
     pub transport: String,
     pub endpoint: String,
@@ -68,17 +69,24 @@ pub struct RestorePlan<'a> {
     pub warnings: Vec<String>,
 }
 
-impl<'a> RestorePlan<'a> {
+impl<'a> ChangePlan<'a> {
     pub fn new(
         tunnel: &'a tunnels::Tunnel,
-        id: &'a str,
+        id: Option<&'a str>,
         original: &str,
         contents: &str,
     ) -> anyhow::Result<Self> {
-        let summary = tunnels::validate_config(contents)?;
+        let (mut summary, document) = tunnels::validated_document(contents)?;
+        if document[&summary.role.label().to_lowercase()]
+            .get("token")
+            .and_then(Value::as_str)
+            .is_none_or(|token| token.trim().is_empty())
+        {
+            summary.warnings.push("Proposed configuration has no explicit nonempty shared token. Check both peers before applying.".into());
+        }
         anyhow::ensure!(
             summary.role == tunnel.role,
-            "Backup belongs to a different role"
+            "Proposed configuration belongs to a different role"
         );
         anyhow::ensure!(
             tunnels::role_from_config(original) == Some(tunnel.role),
@@ -202,13 +210,40 @@ mod tests {
         let tunnel = tunnels::Tunnel::new("edge".into(), TunnelRole::Client)?;
         let id = "1790000000000000123";
         let target = BASE.replace("old-secret", "new-secret") + "private_option='extra-secret'\n";
-        let data = serde_json::to_value(RestorePlan::new(&tunnel, id, BASE, &target)?)?;
+        let data = serde_json::to_value(ChangePlan::new(&tunnel, Some(id), BASE, &target)?)?;
         assert_eq!(data["id"], id);
         assert_eq!(data["changed"], true);
         assert!(data["changes"].to_string().contains("token changed"));
         assert!(!data.to_string().contains("secret"));
-        let same = RestorePlan::new(&tunnel, id, BASE, BASE)?;
+        let same = ChangePlan::new(&tunnel, Some(id), BASE, BASE)?;
         assert!(!same.changed && same.changes.is_empty());
+        Ok(())
+    }
+
+    #[test]
+    fn warns_before_removing_explicit_authentication() -> anyhow::Result<()> {
+        let tunnel = tunnels::Tunnel::new("edge".into(), TunnelRole::Client)?;
+        let target = BASE.replace("token='old-secret'", "");
+        let plan = ChangePlan::new(&tunnel, None, BASE, &target)?;
+        assert!(plan
+            .warnings
+            .iter()
+            .any(|message| message.contains("shared token")));
+        assert!(!serde_json::to_string(&plan)?.contains("old-secret"));
+        Ok(())
+    }
+
+    #[test]
+    fn file_preview_has_no_snapshot_id_or_secrets() -> anyhow::Result<()> {
+        let tunnel = tunnels::Tunnel::new("edge".into(), TunnelRole::Client)?;
+        let target = BASE
+            .replace("old-secret", "new-secret")
+            .replace("host:123", "host:456");
+        let preview = serde_json::to_value(ChangePlan::new(&tunnel, None, BASE, &target)?)?;
+        assert!(preview.get("id").is_none());
+        assert_eq!(preview["endpoint"], "host:456");
+        assert_eq!(preview["changed"], true);
+        assert!(!preview.to_string().contains("secret"));
         Ok(())
     }
 
@@ -216,10 +251,10 @@ mod tests {
     fn preview_rejects_mismatched_roles_and_invalid_backups() -> anyhow::Result<()> {
         let tunnel = tunnels::Tunnel::new("edge".into(), TunnelRole::Client)?;
         let server = "[server]\nbind_addr=':123'\ntransport='tcp'";
-        assert!(RestorePlan::new(&tunnel, "1", BASE, server).is_err());
-        assert!(RestorePlan::new(&tunnel, "1", server, BASE).is_err());
-        assert!(RestorePlan::new(&tunnel, "1", BASE, "[client]").is_err());
-        assert!(RestorePlan::new(&tunnel, "1", "[client]\ntoken='broken", BASE).is_ok());
+        assert!(ChangePlan::new(&tunnel, Some("1"), BASE, server).is_err());
+        assert!(ChangePlan::new(&tunnel, Some("1"), server, BASE).is_err());
+        assert!(ChangePlan::new(&tunnel, Some("1"), BASE, "[client]").is_err());
+        assert!(ChangePlan::new(&tunnel, Some("1"), "[client]\ntoken='broken", BASE).is_ok());
         Ok(())
     }
 
