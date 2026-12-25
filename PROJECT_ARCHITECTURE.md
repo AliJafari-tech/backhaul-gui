@@ -229,6 +229,8 @@ Version 0.7.0 targets AliJafari-tech/backhaul-gui on main. The manager keeps its
 
 `manage_tunnels/browser.rs` keeps the page and name and issue filters across inventory reloads. Paging and filtering operate on indices into one read-only inventory. Only visible indices can open a tunnel. Doctor and Refresh always refer to the full inventory. The parent rechecks the selected name via `tunnels::managed` and reloads the inventory on return.
 
+The versioned JSON help catalog exposes command names as keys for feature detection across builds that share a Cargo package version. Schema 1 excludes global flags. Its usage, summary and details come from the same topics as the terminal help. The catalog does not probe services or read configuration.
+
 The command registry in `src/cli/help.rs` supplies grouped usage, per-command help and top-level names for `src/cli/completion.bash`. Help dispatch precedes operational handlers. The Bash template provides contextual options and filters local filenames without calling the manager during completion. Update both the registry and the template when adding commands. Integration tests exercise the emitted script in a temporary directory with an empty executable search path.
 
 The watch command polls the shared read-only inventory. Snapshot supplies the same status fields and table formatting for one-shot reports and live samples. Between iterations the monitor keeps only names, activity, restart counters and main PIDs. Each JSON line includes a sample number, Unix timestamp and changes. Terminal redraw is limited to interactive text output. Finite runs return immediately after the final report.

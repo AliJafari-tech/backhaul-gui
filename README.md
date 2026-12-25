@@ -64,22 +64,32 @@ sudo jafar-tunnel logs iran-edge --lines 100 --follow
 
 برای ورود به منوی شماره‌دار، `sudo jafar-tunnel` را اجرا کنید. برای استفاده در اسکریپت یا SSH، دستورهای مستقیم هم در دسترس‌اند.
 
+### نسخهٔ پایدار v0.7.0
+
 | کار | دستور |
 | --- | --- |
-| [جست‌وجو در فهرست تونل‌ها](docs/OPERATIONS.md#find-a-tunnel) (روی `main`) | در Manage Tunnels عبارت `/edge` را وارد کنید |
 | راهنمای همهٔ دستورها | `jafar-tunnel --help` |
-| [راهنمای یک دستور و تکمیل خودکار در Bash](docs/OPERATIONS.md#bash-completion) (روی `main`) | `jafar-tunnel help logs` |
 | دیدن آدرس‌های محلی | `jafar-tunnel addresses --json` |
-| [پیشنهاد پورت سرور](docs/OPERATIONS.md#server-port-selection) (فعلاً فقط روی `main`) | `sudo jafar-tunnel suggest-port udp --json` |
 | وضعیت، حافظه و ری‌استارت‌های خودکار | `sudo jafar-tunnel status iran-edge --json` |
-| [بررسی هسته و امکان بازگشت](docs/OPERATIONS.md#offline-core-status) (فعلاً روی `main`) | `sudo jafar-tunnel core-status --json` |
-| [پایش زندهٔ تونل‌ها](docs/OPERATIONS.md#live-status) (روی `main`) | `sudo jafar-tunnel watch --interval 5` |
 | بررسی همهٔ تونل‌ها | `sudo jafar-tunnel doctor --json` |
 | بررسی فایل بدون نصب | `jafar-tunnel validate ./client.toml` |
-| [تطبیق دو سمت تونل](docs/OPERATIONS.md#offline-peer-checks) (فعلاً روی `main`) | `jafar-tunnel check-pair server.toml client.toml` |
-| [پیش‌نمایش جایگزینی تنظیمات](docs/OPERATIONS.md#apply-a-local-configuration) (روی `main`) | `sudo jafar-tunnel apply iran-edge server.toml --dry-run` |
 | راه‌اندازی مجدد یک تونل | `sudo jafar-tunnel restart iran-edge` |
 | اجرای خودکار در بوت | `sudo jafar-tunnel enable iran-edge` |
+
+### امکانات جدید شاخهٔ `main`
+
+نصاب سریع نسخهٔ پایدار را دریافت می‌کند. برای امتحان این دستورها، [نسخهٔ شاخهٔ اصلی را از سورس بسازید](docs/RELEASING.md#build-main). با `jafar-tunnel --help` ببینید فایل اجرایی فعلی از چه دستورهایی پشتیبانی می‌کند.
+
+| کار | دستور |
+| --- | --- |
+| [فهرست فرمان‌ها برای اسکریپت‌ها](docs/OPERATIONS.md#command-discovery) | `jafar-tunnel --help --json` |
+| [جست‌وجو در فهرست تونل‌ها](docs/OPERATIONS.md#find-a-tunnel) | در Manage Tunnels عبارت `/edge` را وارد کنید |
+| [راهنمای یک دستور و تکمیل خودکار در Bash](docs/OPERATIONS.md#bash-completion) | `jafar-tunnel help logs` |
+| [پیشنهاد پورت سرور](docs/OPERATIONS.md#server-port-selection) | `sudo jafar-tunnel suggest-port udp --json` |
+| [بررسی هسته و امکان بازگشت](docs/OPERATIONS.md#offline-core-status) | `sudo jafar-tunnel core-status --json` |
+| [پایش زندهٔ تونل‌ها](docs/OPERATIONS.md#live-status) | `sudo jafar-tunnel watch --interval 5` |
+| [تطبیق دو سمت تونل](docs/OPERATIONS.md#offline-peer-checks) | `jafar-tunnel check-pair server.toml client.toml` |
+| [پیش‌نمایش جایگزینی تنظیمات](docs/OPERATIONS.md#apply-a-local-configuration) | `sudo jafar-tunnel apply iran-edge server.toml --dry-run` |
 
 در شاخهٔ `main`، منو و خط فرمان نتیجهٔ عملیات سرویس را از systemd بررسی می‌کنند. برای [دریافت نتیجه در اسکریپت](docs/OPERATIONS.md#verified-service-actions)، در انتهای دستور سرویس `--json` بگذارید.
 

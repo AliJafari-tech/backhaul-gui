@@ -12,7 +12,8 @@ pub fn run(args: &[&str]) -> Result<bool> {
     match args {
         [] => crate::app::App::new().run()?,
         ["--help" | "-h" | "help"] => help::show(None)?,
-        ["help", command] | [command, "--help" | "-h"] => help::show(Some(command))?,
+        ["--help", "--json"] | ["help", "--json"] => help::json(),
+        [command, "--help" | "-h"] | ["help", command] => help::show(Some(command))?,
         ["completion", "bash"] => help::bash(),
         ["--version" | "-V"] => println!("jafar-tunnel {}", env!("CARGO_PKG_VERSION")),
         ["suggest-port", protocol @ ("tcp" | "udp")]

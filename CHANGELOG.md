@@ -7,6 +7,9 @@
 - اعتبارسنجی پیش از راه‌اندازی و فعال‌سازی در بوت، بررسی نتیجهٔ عملیات سرویس در منو و خط فرمان و خروجی JSON برای اسکریپت‌ها.
 - Added [verified service actions](docs/OPERATIONS.md#verified-service-actions) with JSON results and locking against concurrent configuration changes.
 
+- فهرست فرمان‌های فایل اجرایی در قالب JSON برای اسکریپت‌ها و تفکیک قابلیت‌های پایدار و در حال توسعه در راهنما.
+- Added an offline [command catalog](docs/OPERATIONS.md#command-discovery) with `--help --json`. Both READMEs now separate stable usage from commands available on main.
+
 - گزارش موفقیت یا خطای پیش‌نمایش در JSON و تشخیص ورودی جاافتاده پیش از تأیید تغییرات.
 - Added [JSON preview results](docs/OPERATIONS.md#json-previews) with `ok` and structured errors. A missing input can no longer make a preview flag act as a filename.
 

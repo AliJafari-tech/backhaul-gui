@@ -9,7 +9,8 @@ _jafar_tunnel_complete() {
         words=$commands
     elif (( COMP_CWORD == 2 )); then
         case "$cmd" in
-            help) words=$commands ;;
+            help) words="$commands --json" ;;
+            --help) words='--json' ;;
             completion) words='bash' ;;
             suggest-port) words='tcp udp' ;;
             addresses) words='--public --json' ;;

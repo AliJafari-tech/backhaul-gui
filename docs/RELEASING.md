@@ -37,6 +37,8 @@ sudo install -m 755 "$asset" /usr/local/bin/jafar-tunnel
 
 <div dir="rtl">
 
+<a id="build-main"></a>
+
 ## ساخت از سورس
 
 اسکریپت ساخت را با کاربر عادی اجرا کنید. در صورت نبود Rust، اسکریپت از Rustup برای نصب ابزارهای کاربر فعلی استفاده می‌کند. ساخت از مخزن فایل اجرایی را در `target/release/jafar-tunnel` قرار می‌دهد.
@@ -48,6 +50,7 @@ git clone https://github.com/AliJafari-tech/backhaul-gui.git
 cd backhaul-gui
 ./quick-build.sh
 ./target/release/jafar-tunnel --version
+./target/release/jafar-tunnel --help --json
 sudo ./quick-install.sh --local target/release/jafar-tunnel
 ```
 

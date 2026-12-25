@@ -43,7 +43,7 @@ const GROUPS: &[(&str, &[Topic])] = &[
         ("completion bash", "Print the Bash completion script", "Load for this shell: source <(jafar-tunnel completion bash)"),
         ("help [COMMAND]", "Show usage and options for one command", ""),
         ("--version", "Print manager version", ""),
-        ("--help", "Show all commands", ""),
+        ("--help [--json]", "Show all commands", "Use --json to discover commands in this manager build."),
     ]),
 ];
 
@@ -78,6 +78,28 @@ pub fn show(command: Option<&str>) -> Result<()> {
     }
     println!("\nExit codes: 0 success, 1 command error, 2 diagnostic findings.");
     Ok(())
+}
+
+/// Describe the installed manager without probing systemd or the shared core.
+pub fn json() {
+    let commands = topics()
+        .filter(|(name, _)| !name.starts_with('-'))
+        .map(|(name, (usage, summary, details))| {
+            (
+                name,
+                serde_json::json!({"usage":usage, "summary":summary, "details":details}),
+            )
+        })
+        .collect::<std::collections::BTreeMap<_, _>>();
+    println!(
+        "{}",
+        serde_json::json!({
+            "schema":1,
+            "manager":env!("CARGO_PKG_NAME"),
+            "version":env!("CARGO_PKG_VERSION"),
+            "commands":commands
+        })
+    );
 }
 
 pub fn bash() {

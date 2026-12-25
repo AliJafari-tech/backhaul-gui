@@ -2,6 +2,15 @@
 
 [فارسی](../README.md) · [English](../README_EN.md) · [Releases](RELEASING.md)
 
+| کار · Task | راهنما · Guide |
+| --- | --- |
+| راه‌اندازی · Setup | [Ports](#server-port-selection) · [Forwarding](#forwarding-rules) · [Export link](#export-a-kharej-link) · [Import link](#inspect-and-import-a-link-file) |
+| مدیریت · Manage | [Commands](#command-discovery) · [Bash](#bash-completion) · [Search](#find-a-tunnel) · [Service actions](#verified-service-actions) |
+| پایش · Monitor | [Live status](#live-status) · [Journal](#journal-filters) · [Running core](#running-core) · [Core rollback checks](#offline-core-status) |
+| عیب‌یابی · Diagnose | [Config](#configuration-checks) · [Peers](#offline-peer-checks) · [Port conflicts](#managed-port-conflicts) · [Services](#service-diagnostics) |
+| پشتیبان · Backup | [Snapshots](#snapshot-automation) · [All tunnels](#portable-configuration-backups) · [Verify](#verify-a-portable-backup) |
+| بازیابی · Recover | [Preview](#json-previews) · [Apply TOML](#apply-a-local-configuration) · [Restore](#restore-one-tunnel-from-an-archive) · [Recreate](#recreate-a-missing-tunnel) |
+
 <div dir="rtl">
 
 ## تنظیم آدرس و انتقال
@@ -356,6 +365,27 @@ A failed check can mean the command ran but the resulting state could not be con
 | `n` or `p` | Move forward or back ten results. |
 
 Choose a number shown on the current page. Searching and paging reuse the same inventory and keep its original numbers. **Doctor** and totals cover all tunnels. **Refresh** reloads service state and retains your filters. Check numbers again after a reload if tunnels were added or deleted.
+
+### Command discovery
+
+<div dir="rtl">
+
+**شاخهٔ اصلی پس از نسخهٔ ۰٫۷٫۰** — برای بررسی پشتیبانی یک دستور در اسکریپت، نام آن را در `commands` جست‌وجو کنید. شمارهٔ نسخهٔ مدیر به‌تنهایی مشخص نمی‌کند که کدام تغییرات شاخهٔ اصلی در فایل اجرایی وجود دارد. این دستور به دسترسی ریشه، سرویس فعال یا اینترنت نیاز ندارد.
+
+</div>
+
+```bash
+jafar-tunnel --help --json
+```
+
+**On main after v0.7.0.** The offline catalog contains `schema` (currently 1), `manager`, the manager package `version` and a `commands` object keyed by command name. The version belongs to the manager, independently of the Backhaul core. Use key presence for feature detection. The `usage`, `summary` and `details` fields are display text.
+
+For example, with Python 3 installed, check for `watch` without starting a monitor. This exits with status 1 if the manager cannot return a catalog or the command is missing. On the v0.7.0 release, use plain `--help` to inspect commands manually.
+
+```bash
+catalog=$(jafar-tunnel --help --json) &&
+  printf '%s\n' "$catalog" | python3 -c 'import json,sys; sys.exit("watch" not in json.load(sys.stdin)["commands"])'
+```
 
 ### Bash completion
 

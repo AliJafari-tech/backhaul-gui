@@ -52,23 +52,33 @@ sudo jafar-tunnel logs iran-edge --lines 100 --follow
 
 ## Day-to-day operations
 
+### Stable release v0.7.0
+
 | Task | Command |
 | --- | --- |
 | Open the menu | `sudo jafar-tunnel` |
-| [Find a tunnel](docs/OPERATIONS.md#find-a-tunnel) (on `main`) | Enter `/edge` in Manage Tunnels |
 | See every command | `jafar-tunnel --help` |
-| [Command help and Bash completion](docs/OPERATIONS.md#bash-completion) (on `main`) | `jafar-tunnel help logs` |
 | List local addresses | `jafar-tunnel addresses --json` |
-| [Suggest a server port](docs/OPERATIONS.md#server-port-selection) (currently on `main` only) | `sudo jafar-tunnel suggest-port udp --json` |
 | Inspect state, memory and automatic restarts | `sudo jafar-tunnel status iran-edge --json` |
-| [Check the core and rollback copy](docs/OPERATIONS.md#offline-core-status) (currently on `main`) | `sudo jafar-tunnel core-status --json` |
-| [Monitor live status](docs/OPERATIONS.md#live-status) (on `main`) | `sudo jafar-tunnel watch --interval 5` |
 | Check all tunnels | `sudo jafar-tunnel doctor --json` |
 | Validate a local file | `jafar-tunnel validate ./client.toml` |
-| [Compare both peers offline](docs/OPERATIONS.md#offline-peer-checks) (currently on `main`) | `jafar-tunnel check-pair server.toml client.toml` |
-| [Preview a local replacement](docs/OPERATIONS.md#apply-a-local-configuration) (on `main`) | `sudo jafar-tunnel apply iran-edge server.toml --dry-run` |
 | Restart one service | `sudo jafar-tunnel restart iran-edge` |
 | Enable startup at boot | `sudo jafar-tunnel enable iran-edge` |
+
+### New on `main`
+
+Quick install downloads the stable release. To try the commands below, [build the main branch](docs/RELEASING.md#build-main). Run `jafar-tunnel --help` to check which commands your binary supports.
+
+| Task | Command |
+| --- | --- |
+| [Discover commands in scripts](docs/OPERATIONS.md#command-discovery) | `jafar-tunnel --help --json` |
+| [Find a tunnel](docs/OPERATIONS.md#find-a-tunnel) | Enter `/edge` in Manage Tunnels |
+| [Command help and Bash completion](docs/OPERATIONS.md#bash-completion) | `jafar-tunnel help logs` |
+| [Suggest a server port](docs/OPERATIONS.md#server-port-selection) | `sudo jafar-tunnel suggest-port udp --json` |
+| [Check the core and rollback copy](docs/OPERATIONS.md#offline-core-status) | `sudo jafar-tunnel core-status --json` |
+| [Monitor live status](docs/OPERATIONS.md#live-status) | `sudo jafar-tunnel watch --interval 5` |
+| [Compare both peers offline](docs/OPERATIONS.md#offline-peer-checks) | `jafar-tunnel check-pair server.toml client.toml` |
+| [Preview a local replacement](docs/OPERATIONS.md#apply-a-local-configuration) | `sudo jafar-tunnel apply iran-edge server.toml --dry-run` |
 
 On `main`, the menu and CLI verify service actions against systemd. Add `--json` to a service command for a [machine-readable result](docs/OPERATIONS.md#verified-service-actions).
 

@@ -317,6 +317,7 @@ fn generated_bash_completion_handles_names_options_and_files_without_services() 
         check 'udp' suggest-port u
         check '' addresses --json --
         check '--json' addresses --public --
+        check '--json' --help --j
         check 'bash' completion ''
     "#,
         ])
@@ -361,5 +362,44 @@ fn failed_configuration_previews_emit_one_json_error_and_never_echo_inputs() {
         assert_eq!(output.status.code(), Some(1));
         assert!(output.stdout.is_empty());
         assert!(String::from_utf8_lossy(&output.stderr).contains("before options"));
+    }
+}
+
+#[test]
+fn json_help_describes_the_installed_commands_without_external_tools() {
+    let out = Command::new(env!("CARGO_BIN_EXE_jafar-tunnel"))
+        .args(["--help", "--json"])
+        .env("PATH", "/nonexistent")
+        .output()
+        .unwrap();
+    assert!(out.status.success());
+    assert!(out.stderr.is_empty());
+    assert_eq!(out.stdout, cli(&["help", "--json"]).stdout);
+    let catalog: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(catalog["schema"], 1);
+    assert_eq!(catalog["manager"], "jafar-tunnel");
+    assert_eq!(catalog["version"], env!("CARGO_PKG_VERSION"));
+    let commands = catalog["commands"].as_object().unwrap();
+    for name in [
+        "apply",
+        "restore-archive",
+        "watch",
+        "doctor",
+        "check-pair",
+        "completion",
+    ] {
+        assert!(commands.contains_key(name));
+    }
+    for (name, topic) in commands {
+        assert!(!name.starts_with('-'));
+        let help = cli(&[name, "--help"]);
+        assert!(help.status.success());
+        let text = String::from_utf8(help.stdout).unwrap();
+        for field in ["usage", "summary", "details"] {
+            assert!(
+                text.contains(topic[field].as_str().unwrap()),
+                "{name} {field}"
+            );
+        }
     }
 }
