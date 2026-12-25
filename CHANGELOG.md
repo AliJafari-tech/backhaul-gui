@@ -2,6 +2,11 @@
 
 [دریافت نسخهٔ پایدار · Latest stable](https://github.com/AliJafari-tech/backhaul-gui/releases/latest) · [آرشیو · Archive](versions/README.md)
 
+## Unreleased · تغییرات منتشرنشده
+
+- فیلتر لاگ‌ها بر اساس بوت فعلی، سطح اهمیت یا بازهٔ زمانی از منوی هر تونل و خط فرمان.
+- Added journal filters for the current boot, severity and recent minutes. See [log filters](docs/OPERATIONS.md#journal-filters).
+
 ## [0.7.0](https://github.com/AliJafari-tech/backhaul-gui/releases/tag/v0.7.0) · 2026-12-25
 
 <div dir="rtl">

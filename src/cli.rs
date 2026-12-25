@@ -15,7 +15,12 @@ Usage: jafar-tunnel [COMMAND]
   status [NAME] [--json]         Show systemd state, memory and restarts
   doctor [NAME] [--json]         Check core, settings, permissions and services
   validate FILE                  Check a local Backhaul TOML without installing
-  logs NAME [--lines N] [-f]     Show 1-10000 journal entries (default 50)
+  logs NAME [options]            Read the journal for a managed tunnel
+    -n, --lines N                Last 1-10000 entries (default 50)
+    -f, --follow                 Follow new entries until Ctrl+C
+    -b, --boot                   Current boot only
+    -p, --priority LEVEL         error, warning or info and more severe entries
+    --since-minutes N            Last 1-525600 minutes
   start|stop|restart NAME        Control one managed service as root
   enable|disable NAME            Change startup at boot as root
   backup NAME                    Save a private configuration snapshot as root
@@ -25,27 +30,6 @@ Usage: jafar-tunnel [COMMAND]
   --help                         Show this help
 
 Exit codes: 0 success, 1 command error, 2 doctor found issues.";
-
-fn logs_options(args: &[&str]) -> Result<(usize, bool)> {
-    let mut follow = false;
-    let mut lines = None;
-    let mut args = args.iter().copied();
-    while let Some(option) = args.next() {
-        match option {
-            "-f" | "--follow" if !follow => follow = true,
-            "--lines" | "-n" if lines.is_none() => {
-                lines = Some(
-                    args.next()
-                        .and_then(|v| v.parse().ok())
-                        .filter(|v| (1..=10000).contains(v))
-                        .context("Expected --lines 1..10000")?,
-                );
-            }
-            _ => bail!("Unexpected logs option. See --help"),
-        }
-    }
-    Ok((lines.unwrap_or(50), follow))
-}
 
 pub fn run(args: &[&str]) -> Result<bool> {
     match args {
@@ -79,8 +63,8 @@ pub fn run(args: &[&str]) -> Result<bool> {
             return diagnostics::print_report(&rows, *command == "doctor", json);
         }
         ["logs", name, options @ ..] => {
-            let (lines, follow) = logs_options(options)?;
-            let unit = systemd::service_name(name)?;
+            let query = crate::logs::Query::parse(options)?;
+            systemd::service_name(name)?;
             if !Path::new(config::CONFIG_DIR)
                 .join(format!("{name}.toml"))
                 .symlink_metadata()
@@ -88,7 +72,7 @@ pub fn run(args: &[&str]) -> Result<bool> {
             {
                 bail!("Managed config not found");
             }
-            systemd::show_logs(&unit, lines, follow)?;
+            query.show(name)?;
         }
         ["backup", name] => manage_tunnels::snapshot(&tunnels::managed(name)?)?,
         ["backups", name] | ["backups", name, "--json"] => {
@@ -124,23 +108,6 @@ pub fn run(args: &[&str]) -> Result<bool> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    #[test]
-    fn logs_options_are_bounded_and_unambiguous() {
-        assert_eq!(logs_options(&[]).unwrap(), (50, false));
-        assert_eq!(
-            logs_options(&["-f", "--lines", "250"]).unwrap(),
-            (250, true)
-        );
-        for args in [
-            &["-n", "0"][..],
-            &["--lines", "10001"],
-            &["-n"],
-            &["--follow", "-f"],
-            &["--unit", "sshd"],
-        ] {
-            assert!(logs_options(args).is_err());
-        }
-    }
     #[test]
     fn invalid_commands_never_enter_menu() {
         for args in [

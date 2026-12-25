@@ -225,7 +225,7 @@ Still planned:
 
 ## 11. Manage Tunnels
 
-Version 0.7.0 targets AliJafari-tech/backhaul-gui on main. The manager keeps its existing install paths and five main menu entries. Argument dispatch in `cli.rs` bypasses interactive migration and menus. The menu and CLI share diagnostics, systemd operations and config backups. The doctor exit code is 2 for local findings. Reports include endpoint, role, transport, service state, memory and restart count when available. They exclude tokens and TOML parser excerpts. Journal output is raw.
+Version 0.7.0 targets AliJafari-tech/backhaul-gui on main. The manager keeps its existing install paths and five main menu entries. Argument dispatch in `cli.rs` bypasses interactive migration and menus. The menu and CLI share diagnostics, systemd operations and config backups. The doctor exit code is 2 for local findings. Reports include endpoint, role, transport, service state, memory and restart count when available. They exclude tokens and TOML parser excerpts. Journal output is raw. The shared logs query builder limits journalctl to one validated managed unit and supports current boot, priority threshold, relative time, line count and follow mode. Menu option 6 retains its 50-entry default. Option 11 offers filtered presets.
 
 The preview module compares edits and restores before confirmation. It displays validated endpoints, transports, selected integer and boolean settings and forwarding rule counts. Token, TLS path and custom field changes have no values in the preview. The CLI restore --dry-run path returns before any systemd operation or file mutation. Backup JSON carries string IDs, Unix seconds, role compatibility and byte-for-byte current status.
 

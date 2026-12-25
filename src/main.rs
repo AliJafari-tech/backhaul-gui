@@ -5,6 +5,7 @@ mod config;
 mod create_backhaul;
 mod diagnostics;
 mod github;
+mod logs;
 mod manage_tunnels;
 mod menu;
 mod preview;

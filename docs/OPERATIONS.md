@@ -62,6 +62,23 @@ The default core repository is [Musixal/Backhaul](https://github.com/Musixal/Bac
 
 For an offline Kharej install, transfer the private client bundle listed above and follow the shell commands on this page. Install the shared core first. The bundle contains the original client config and a systemd installer.
 
+### Journal filters
+
+<div dir="rtl">
+
+**شاخهٔ اصلی، پس از نسخهٔ ۰٫۷٫۰** — در منوی هر تونل، گزینهٔ **View logs** آخرین ۵۰ پیام را نمایش می‌دهد. گزینهٔ **Filter logs** همین تعداد پیام را از بوت فعلی، هشدارها، خطاها یا ۱۵ دقیقهٔ اخیر انتخاب می‌کند. در خط فرمان می‌توانید فیلترها را با هم ترکیب کنید. سطح اهمیت را از فیلدهای ژورنال می‌خوانیم و ممکن است متن خطا در پیامی با سطح عادی ثبت شده باشد. در این صورت فیلتر اهمیت را بردارید.
+
+</div>
+
+Available on main after v0.7.0. Select **Manage Tunnels → your tunnel → Filter logs** or combine filters on the command line.
+
+```bash
+sudo jafar-tunnel logs iran-edge --boot --priority warning --lines 100
+sudo jafar-tunnel logs iran-edge --since-minutes 15 --follow
+```
+
+Priority uses journal metadata. Each level includes more severe entries. Choose `error`, `warning` or `info`. If an application writes error text with ordinary priority, omit this filter to see those messages. The time window accepts 1–525600 minutes and sets the start of the query. Follow mode continues until Ctrl+C.
+
 ### Network privacy
 
 `addresses` lists local candidates via iproute2. The Iran wizard and `addresses --public` use ipify with icanhazip as fallback. Run `sudo env JFR_NO_PUBLIC_IP=1 jafar-tunnel` for manual entry without those lookups.

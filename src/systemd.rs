@@ -318,19 +318,6 @@ pub fn operate(unit: &str, action: ServiceAction) -> Result<()> {
     run_systemctl(&[verb, unit])
 }
 
-pub fn show_logs(unit: &str, lines: usize, follow: bool) -> Result<()> {
-    let mut command = Command::new("journalctl");
-    command.args(["--unit", unit, "--lines", &lines.to_string(), "--no-pager"]);
-    if follow {
-        command.arg("--follow");
-    }
-    let status = command.status().context("Could not run journalctl")?;
-    if !status.success() {
-        bail!("journalctl failed with {status}");
-    }
-    Ok(())
-}
-
 fn run_systemctl(args: &[&str]) -> Result<()> {
     let output = run_output(args)?;
     if !output.status.success() {

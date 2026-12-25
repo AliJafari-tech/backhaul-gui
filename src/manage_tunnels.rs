@@ -113,9 +113,14 @@ fn manage_one(tunnel: &Tunnel) -> Result<()> {
         ui::menu_item(8, "Delete tunnel", "disable service and archive its files");
         ui::menu_item(9, "Backups", "save or restore this config");
         ui::menu_item(10, "Doctor", "diagnose settings and service");
+        ui::menu_item(
+            11,
+            "Filter logs",
+            "current boot, warnings or recent entries",
+        );
         ui::draw_menu_footer();
 
-        let Some(choice) = ui::prompt_choice_with_back(10)? else {
+        let Some(choice) = ui::prompt_choice_with_back(11)? else {
             return Ok(());
         };
         if choice == 0 {
@@ -135,8 +140,24 @@ fn manage_one(tunnel: &Tunnel) -> Result<()> {
             ui::wait_for_enter()?;
             continue;
         }
-        if choice == 6 {
-            if let Err(error) = systemd::show_logs(&tunnel.service_name, 50, false) {
+        if choice == 6 || choice == 11 {
+            let options: &[&str] = if choice == 6 {
+                &[]
+            } else {
+                ui::draw_section("JOURNAL FILTERS / LAST 50 MATCHES");
+                ui::menu_item(1, "Current boot", "all priorities");
+                ui::menu_item(2, "Warnings", "warning or higher");
+                ui::menu_item(3, "Errors", "error or higher");
+                ui::menu_item(4, "Last 15 minutes", "all priorities");
+                match ui::prompt_choice_with_back(4)? {
+                    Some(1) => &["--boot"],
+                    Some(2) => &["--priority", "warning"],
+                    Some(3) => &["--priority", "error"],
+                    Some(4) => &["--since-minutes", "15"],
+                    _ => continue,
+                }
+            };
+            if let Err(error) = crate::logs::Query::parse(options)?.show(&tunnel.name) {
                 ui::error(&format!("Could not read service logs: {error:#}"));
             }
             ui::wait_for_enter()?;
