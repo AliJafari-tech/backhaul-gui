@@ -384,11 +384,15 @@ Run `sudo jafar-tunnel doctor iran-edge --json` and inspect `tunnels[0].service`
 
 **شاخهٔ اصلی پس از نسخهٔ ۰٫۷٫۰** — اگر یک تونل هنگام شروع با خطای اشغال پورت روبه‌رو می‌شود، از `sudo jafar-tunnel doctor iran-edge` استفاده کنید. نام تونل خودتان را جایگزین کنید. برنامه تنظیمات آن را با دیگر تونل‌های همان میزبان، حتی سرویس‌های خاموش، مقایسه می‌کند.
 
+هنگام ویرایش یا بازیابی، مدیر پیش از تأیید، پورت‌های پیشنهادی را با تنظیمات تونل‌های دیگر مقایسه می‌کند. در خروجی `--dry-run --json` بخش `warnings` را بخوانید. هشدار مانع ذخیره نمی‌شود. اگر بررسی ناقص بود، ابتدا با `doctor` فایل‌های خوانده‌نشده یا نامعتبر را پیدا کنید.
+
 برای نمونه، پیام `TCP port 31460: bind_addr overlaps forwarding in tunnel west` یعنی پورت شنود این تونل با یکی از قانون‌های انتقال تونل `west` تداخل دارد. پورت محلی را در یکی از دو تنظیم تغییر دهید. اگر پورت شنود سرور عوض می‌شود، نشانی کلاینت و نگاشت NAT را هم بررسی کنید. سپس دوباره عیب‌یابی را اجرا کنید.
 
 </div>
 
 **On main after v0.7.0.** Run `sudo jafar-tunnel doctor --json` for all tunnels or add a name before `--json` to investigate one. Doctor reports one representative conflict per affected tunnel in `issues`. Rerun after each correction. It compares valid, readable configurations on this host, even for stopped services.
+
+The settings editor, `apply`, `restore`, `restore-archive` and `import-archive` compare proposed listeners with other managed configs before confirmation. The current tunnel’s previous bindings are excluded. Review `warnings` in a `--dry-run --json` response even on exit code 0. If another config could not be checked, run Doctor to identify it. Warnings are advisory because some tunnels may intentionally run at different times. The preview does not reserve ports.
 
 The check includes server binds, local forwarding ranges and enabled monitoring ports on either role. UDP servers also need TCP control. TCP forwarding with `accept_udp = true` uses both protocols. Separate explicit interface addresses can share a number. Wildcard binds conservatively overlap all interfaces. Client destinations and forwarding targets are excluded. This comparison does not resolve DNS aliases or inspect unrelated processes.
 

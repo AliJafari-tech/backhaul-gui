@@ -7,6 +7,9 @@
 - اعتبارسنجی پیش از راه‌اندازی و فعال‌سازی در بوت، بررسی نتیجهٔ عملیات سرویس در منو و خط فرمان و خروجی JSON برای اسکریپت‌ها.
 - Added [verified service actions](docs/OPERATIONS.md#verified-service-actions) with JSON results and locking against concurrent configuration changes.
 
+- هشدار تداخل پورت با تونل‌های دیگر پیش از تأیید ویرایش، جایگزینی یا بازیابی تنظیمات.
+- Added [port conflict warnings](docs/OPERATIONS.md#managed-port-conflicts) to the settings editor, apply, restore and archive previews, including JSON dry runs.
+
 - جست‌وجو در نام تونل، صفحه‌بندی و نمایش موارد نیازمند بررسی در منوی مدیریت.
 - Added [inventory search and paging](docs/OPERATIONS.md#find-a-tunnel) with a toggle for Doctor findings and stable selection numbers within each snapshot.
 

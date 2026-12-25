@@ -92,6 +92,13 @@ impl<'a> ChangePlan<'a> {
             tunnels::role_from_config(original) == Some(tunnel.role),
             "Current config role changed. Open it again."
         );
+        if let Some(dir) = tunnel.config_path.parent() {
+            summary.warnings.extend(crate::diagnostics::port_warnings(
+                dir,
+                &tunnel.name,
+                &document,
+            ));
+        }
         let changed = original != contents;
         let changes = if changed {
             changes(original, contents, &summary)
@@ -217,6 +224,40 @@ mod tests {
         assert!(!data.to_string().contains("secret"));
         let same = ChangePlan::new(&tunnel, Some(id), BASE, BASE)?;
         assert!(!same.changed && same.changes.is_empty());
+        Ok(())
+    }
+
+    #[test]
+    fn preview_replaces_own_bind_and_reports_only_candidate_conflicts() -> anyhow::Result<()> {
+        let dir = tempfile::tempdir()?;
+        let mut tunnel = tunnels::Tunnel::new("edge".into(), TunnelRole::Server)?;
+        tunnel.config_path = dir.path().join("edge.toml");
+        let base = "[server]\nbind_addr=':31000'\ntransport='tcp'\ntoken='secret'\n";
+        std::fs::write(&tunnel.config_path, base)?;
+        let other = base.replace("31000", "32000") + "ports=['33000-33010']\n";
+        std::fs::write(dir.path().join("west.toml"), &other)?;
+        let plan = ChangePlan::new(&tunnel, None, base, base)?;
+        assert!(!plan.warnings.iter().any(|w| w.contains("overlaps")));
+        let target = base.replace("31000", "33005");
+        let plan = ChangePlan::new(&tunnel, None, base, &target)?;
+        assert!(plan
+            .warnings
+            .iter()
+            .any(|w| w.contains("33005: bind_addr overlaps forwarding in tunnel west")));
+        assert!(!serde_json::to_string(&plan)?.contains("secret"));
+        Ok(())
+    }
+
+    #[test]
+    fn port_check_warns_on_skipped_peers_without_following_symlinks() -> anyhow::Result<()> {
+        let dir = tempfile::tempdir()?;
+        let candidate = BASE.to_owned() + "web_port=41000\n";
+        std::fs::write(dir.path().join("private"), &candidate)?;
+        std::os::unix::fs::symlink("private", dir.path().join("alias.toml"))?;
+        std::fs::write(dir.path().join("broken.toml"), "secret=")?;
+        let warnings = crate::diagnostics::port_warnings(dir.path(), "edge", &candidate.parse()?);
+        assert_eq!(warnings.len(), 1);
+        assert!(warnings[0].contains("incomplete: 2"));
         Ok(())
     }
 

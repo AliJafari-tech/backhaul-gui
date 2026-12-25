@@ -177,7 +177,12 @@ fn edit_tunnel(tunnel: &Tunnel) -> Result<()> {
         ui::warning("Config edit cancelled; the existing file was not changed.");
         return Ok(());
     };
-    let summary = tunnels::validate_config(&contents)?;
+    let (mut summary, document) = tunnels::validated_document(&contents)?;
+    summary.warnings.extend(crate::diagnostics::port_warnings(
+        Path::new(crate::config::CONFIG_DIR),
+        &tunnel.name,
+        &document,
+    ));
     if summary.role != tunnel.role {
         bail!("Tunnel role cannot be changed while editing a managed tunnel");
     }

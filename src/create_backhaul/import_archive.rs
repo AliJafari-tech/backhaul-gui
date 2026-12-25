@@ -31,6 +31,9 @@ pub fn run(name: &str, archive: &Path, mode: ChangeMode) -> Result<()> {
         "Import requires an explicit nonempty shared token"
     );
     let mut warnings = summary.warnings;
+    warnings.extend(crate::diagnostics::port_warnings(
+        config_dir, name, &document,
+    ));
     if !Path::new(config::BINARY_PATH).is_file() {
         warnings.push("Install the shared Backhaul core before starting this tunnel.".into());
     }

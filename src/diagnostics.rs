@@ -176,12 +176,9 @@ pub fn core_ready() -> bool {
         .is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
 }
 
-pub fn inventory(filter: Option<&str>) -> Result<Vec<Report>> {
-    if let Some(name) = filter {
-        systemd::service_name(name)?;
-    }
+fn managed_paths(dir: &Path) -> Result<Vec<(String, std::path::PathBuf, String)>> {
     let mut configs = Vec::new();
-    let entries = match fs::read_dir(config::CONFIG_DIR) {
+    let entries = match fs::read_dir(dir) {
         Ok(entries) => Some(entries),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
         Err(e) => return Err(e).context("Cannot read managed configs"),
@@ -199,12 +196,69 @@ pub fn inventory(filter: Option<&str>) -> Result<Vec<Report>> {
         };
         configs.push((name.to_owned(), path, unit));
     }
+    configs.sort_by(|a, b| a.0.cmp(&b.0));
+    Ok(configs)
+}
+
+fn peer_bindings(path: &Path) -> Option<Vec<bindings::Binding>> {
+    use std::{io::Read, os::unix::fs::OpenOptionsExt};
+    let mut file = fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK | libc::O_NOCTTY)
+        .open(path)
+        .ok()?;
+    if !file.metadata().ok()?.is_file() {
+        return None;
+    }
+    let mut contents = String::new();
+    file.read_to_string(&mut contents).ok()?;
+    let (_, document) = tunnels::validated_document(&contents).ok()?;
+    Some(bindings::collect(&document))
+}
+
+/// Compare the proposed sockets in place of the old config, without querying systemd.
+pub fn port_warnings(dir: &Path, name: &str, document: &toml::Value) -> Vec<String> {
+    let candidate = bindings::collect(document);
+    if candidate.is_empty() {
+        return Vec::new();
+    }
+    let Ok(paths) = managed_paths(dir) else {
+        return vec!["Cannot list managed configs to check for port conflicts.".into()];
+    };
+    let mut peers = vec![(name.to_owned(), candidate)];
+    let mut skipped = 0;
+    for (peer, path, _) in paths {
+        if peer == name {
+            continue;
+        }
+        match peer_bindings(&path) {
+            Some(sockets) => peers.push((peer, sockets)),
+            None => skipped += 1,
+        }
+    }
+    let mut warnings = Vec::new();
+    let mut conflicts = bindings::conflicts(
+        peers
+            .iter()
+            .map(|(peer, list)| (peer.as_str(), list.as_slice())),
+    );
+    warnings.extend(conflicts.remove(name));
+    if skipped > 0 {
+        warnings.push(format!("Port check incomplete: {skipped} other managed config(s) invalid or unreadable. Run doctor."));
+    }
+    warnings
+}
+
+pub fn inventory(filter: Option<&str>) -> Result<Vec<Report>> {
+    if let Some(name) = filter {
+        systemd::service_name(name)?;
+    }
+    let configs = managed_paths(Path::new(config::CONFIG_DIR))?;
     if let Some(name) = filter {
         if !configs.iter().any(|(entry, _, _)| entry == name) {
             bail!("No managed tunnel named {name}");
         }
     }
-    configs.sort_by(|a, b| a.0.cmp(&b.0));
     let units: Vec<_> = configs
         .iter()
         .filter(|(name, _, _)| filter.is_none_or(|f| f == name))
@@ -216,13 +270,8 @@ pub fn inventory(filter: Option<&str>) -> Result<Vec<Report>> {
     for (name, path, unit) in configs {
         if filter.is_some_and(|f| f != name) {
             // Include other managed sockets without querying unrelated services.
-            if path.symlink_metadata().is_ok_and(|m| m.is_file()) {
-                if let Some((_, value)) = fs::read_to_string(path)
-                    .ok()
-                    .and_then(|s| tunnels::validated_document(&s).ok())
-                {
-                    peers.push((name, bindings::collect(&value)));
-                }
+            if let Some(sockets) = peer_bindings(&path) {
+                peers.push((name, sockets));
             }
         } else {
             rows.push(inspect(&name, &path, states.remove(&unit)));
