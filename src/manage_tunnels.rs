@@ -15,12 +15,12 @@ use crate::{
     ui,
 };
 
-pub fn run() -> Result<()> {
-    loop {
-        ui::clear_screen();
-        ui::draw_header();
-        ui::draw_section("MANAGE TUNNELS");
+mod browser;
 
+pub fn run() -> Result<()> {
+    use browser::{Action, Browser};
+    let mut browser = Browser::default();
+    loop {
         let tunnels = match crate::diagnostics::inventory(None) {
             Ok(tunnels) => tunnels,
             Err(error) => {
@@ -30,53 +30,15 @@ pub fn run() -> Result<()> {
             }
         };
 
-        if tunnels.is_empty() {
-            ui::info("No managed tunnel configs were found.");
-            ui::info(&format!("Config directory: {}", crate::config::CONFIG_DIR));
-        }
-
-        let mut active = 0;
-        for (index, report) in tunnels.iter().enumerate() {
-            let activity = report
-                .service
-                .as_ref()
-                .map_or("unknown", |s| s.active.as_str());
-            active += usize::from(activity == "active");
-            let details = format!(
-                "{} | {} | {}{}",
-                report.role.unwrap_or("unknown"),
-                report.transport.as_deref().unwrap_or("invalid"),
-                activity,
-                if report.issues.is_empty() { "" } else { " | !" }
-            );
-            ui::menu_item(index + 1, &report.name, &details);
-        }
-        println!();
-        ui::info(&format!(
-            "{active}/{} active   ! needs attention",
-            tunnels.len()
-        ));
-        ui::menu_item(
-            tunnels.len() + 1,
-            "Doctor",
-            "check all configs and services",
-        );
-        ui::menu_item(tunnels.len() + 2, "Refresh", "reload tunnel inventory");
-        ui::draw_menu_footer();
-
-        let Some(choice) = ui::prompt_choice_with_back(tunnels.len() + 2)? else {
-            return Ok(());
-        };
-        if choice == 0 {
-            return Ok(());
-        }
-        if choice == tunnels.len() + 1 {
-            crate::diagnostics::print_report(&tunnels, true, false)?;
-            ui::wait_for_enter()?;
-            continue;
-        }
-        let Some(tunnel) = tunnels.get(choice - 1) else {
-            continue;
+        let tunnel = match browser.select(&tunnels)? {
+            Action::Back => return Ok(()),
+            Action::Refresh => continue,
+            Action::Doctor => {
+                crate::diagnostics::print_report(&tunnels, true, false)?;
+                ui::wait_for_enter()?;
+                continue;
+            }
+            Action::Open(index) => &tunnels[index],
         };
         match tunnels::managed(&tunnel.name) {
             Ok(managed) => manage_one(&managed)?,

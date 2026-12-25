@@ -7,6 +7,9 @@
 - اعتبارسنجی پیش از راه‌اندازی و فعال‌سازی در بوت، بررسی نتیجهٔ عملیات سرویس در منو و خط فرمان و خروجی JSON برای اسکریپت‌ها.
 - Added [verified service actions](docs/OPERATIONS.md#verified-service-actions) with JSON results and locking against concurrent configuration changes.
 
+- جست‌وجو در نام تونل، صفحه‌بندی و نمایش موارد نیازمند بررسی در منوی مدیریت.
+- Added [inventory search and paging](docs/OPERATIONS.md#find-a-tunnel) with a toggle for Doctor findings and stable selection numbers within each snapshot.
+
 - گروه‌بندی دستورها در راهنما، نمایش گزینه‌های هر دستور و تکمیل خودکار با کلید Tab در Bash.
 - Added per-command help and [Bash completion](docs/OPERATIONS.md#bash-completion) for commands, options, paths and locally visible tunnel names.
 

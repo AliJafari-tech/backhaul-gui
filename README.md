@@ -66,6 +66,7 @@ sudo jafar-tunnel logs iran-edge --lines 100 --follow
 
 | کار | دستور |
 | --- | --- |
+| [جست‌وجو در فهرست تونل‌ها](docs/OPERATIONS.md#find-a-tunnel) (روی `main`) | در Manage Tunnels عبارت `/edge` را وارد کنید |
 | راهنمای همهٔ دستورها | `jafar-tunnel --help` |
 | [راهنمای یک دستور و تکمیل خودکار در Bash](docs/OPERATIONS.md#bash-completion) (روی `main`) | `jafar-tunnel help logs` |
 | دیدن آدرس‌های محلی | `jafar-tunnel addresses --json` |

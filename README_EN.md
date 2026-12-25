@@ -55,6 +55,7 @@ sudo jafar-tunnel logs iran-edge --lines 100 --follow
 | Task | Command |
 | --- | --- |
 | Open the menu | `sudo jafar-tunnel` |
+| [Find a tunnel](docs/OPERATIONS.md#find-a-tunnel) (on `main`) | Enter `/edge` in Manage Tunnels |
 | See every command | `jafar-tunnel --help` |
 | [Command help and Bash completion](docs/OPERATIONS.md#bash-completion) (on `main`) | `jafar-tunnel help logs` |
 | List local addresses | `jafar-tunnel addresses --json` |

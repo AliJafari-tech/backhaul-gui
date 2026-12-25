@@ -314,6 +314,27 @@ sudo jafar-tunnel restart iran-edge --json
 
 A failed check can mean the command ran but the resulting state could not be confirmed. Inspect `sudo jafar-tunnel status iran-edge` and recent logs before retrying. These checks cover local systemd state only. They do not verify traffic through the tunnel.
 
+### Find a tunnel
+
+<div dir="rtl">
+
+**شاخهٔ اصلی پس از نسخهٔ ۰٫۷٫۰** — در منوی **Manage Tunnels** برای جست‌وجوی بخشی از نام، مثلاً `/edge` را وارد کنید. با `!` فقط تونل‌هایی را ببینید که Doctor برایشان مشکلی گزارش کرده است. این دو فیلتر هم‌زمان کار می‌کنند. با `*` هر دو را پاک کنید. در فهرست‌های بیش از ده مورد، `n` صفحهٔ بعد و `p` صفحهٔ قبل را نشان می‌دهد. بعد از هر ورودی Enter بزنید.
+
+شمارهٔ کنار نام تونل را در همان صفحه انتخاب کنید. آمار کلی و Doctor همیشه همهٔ تونل‌ها را پوشش می‌دهند. برای دریافت وضعیت تازه، Refresh را انتخاب کنید و شماره‌ها را دوباره بررسی کنید.
+
+</div>
+
+**On main after v0.7.0.** Open **Manage Tunnels**, type a shortcut and press Enter.
+
+| Input | Effect |
+| --- | --- |
+| `/edge` | Find names containing `edge`, ignoring case. Use `/` alone to remove the name filter. |
+| `!` | Toggle tunnels with Doctor findings only. Combine with a name search to narrow results. |
+| `*` | Clear both filters and return to page one. |
+| `n` or `p` | Move forward or back ten results. |
+
+Choose a number shown on the current page. Searching and paging reuse the same inventory and keep its original numbers. **Doctor** and totals cover all tunnels. **Refresh** reloads service state and retains your filters. Check numbers again after a reload if tunnels were added or deleted.
+
 ### Bash completion
 
 <div dir="rtl">
