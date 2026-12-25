@@ -2,6 +2,7 @@ mod addresses;
 mod app;
 mod cli;
 mod config;
+mod config_archive;
 mod create_backhaul;
 mod diagnostics;
 mod forwarding;

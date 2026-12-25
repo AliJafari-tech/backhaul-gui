@@ -105,6 +105,27 @@ Success returns `valid`, `version`, `name`, `endpoint`, `transport` and `preset`
 
 To install, run `sudo jafar-tunnel`, select **Create Kharej → 3. Private link file**, enter the path and review the confirmation. The original file stays in place. Keep it private.
 
+### Portable configuration backups
+
+<div dir="rtl">
+
+**شاخهٔ اصلی پس از نسخهٔ ۰٫۷٫۰** — برای ذخیرهٔ همهٔ تنظیمات فعلی، مسیر کامل یک فایل جدید با پسوند `.tar.gz` را در یک پوشهٔ خصوصی وارد کنید. دستور دوم فقط فهرست فایل‌ها را نشان می‌دهد. فایل پشتیبان شامل توکن‌هاست و رمزگذاری نشده است. هنگام جابه‌جایی از مسیر امن استفاده کنید.
+
+در خروجی JSON، مقدار `count` تعداد فایل‌ها و `invalid` نام تونل‌هایی است که تنظیماتشان اعتبارسنجی نشده یا خطا دارد. این فایل‌ها برای بازیابی در آرشیو می‌مانند. هسته، سرویس‌های systemd، پشتیبان‌های قدیمی و فایل‌های جداگانهٔ گواهی و کلید TLS را باید جداگانه نگه دارید.
+
+</div>
+
+```bash
+sudo jafar-tunnel backup-all /root/tunnels.tar.gz --json
+sudo tar -tzf /root/tunnels.tar.gz
+```
+
+**On main after v0.7.0.** Choose a new absolute path in an existing private directory. The archive and its entries have mode `0600`. It includes the current `configs/NAME.toml` files and a `manifest.json` with format version, manager version, creation time, file sizes, validation flags and individual SHA-256 digests. The digests help detect accidental damage. Protect the unencrypted archive like a credential.
+
+The command does not query systemd or restart tunnels. It excludes executables, unit files, client bundles, older snapshots and external TLS files. A successful JSON receipt includes `count`, `created_unix` and `invalid`. Invalid TOML is preserved byte for byte. Empty inventories, unreadable files, unexpected TOML names, symlinks or an existing destination prevent publication.
+
+For recovery, unpack your trusted archive into an empty private directory, check each configuration and use [apply](#apply-a-local-configuration) to preview replacements for existing tunnels. The archive does not recreate missing services.
+
 ### Apply a local configuration
 
 <div dir="rtl">

@@ -31,6 +31,7 @@ Usage: jafar-tunnel [COMMAND]
     --since-minutes N            Last 1-525600 minutes
   start|stop|restart NAME [--json]  Control and verify a service as root
   enable|disable NAME [--json]   Set and verify startup at boot as root
+  backup-all FILE [--json]       Save all configs to a new absolute .tar.gz path
   backup NAME [--json]           Save a private configuration snapshot as root
   backups NAME [--json]          List available snapshots as root
   apply NAME FILE [--dry-run [--json]]  Review a replacement TOML as root
@@ -132,6 +133,9 @@ pub fn run(args: &[&str]) -> Result<bool> {
                 bail!("Managed config not found");
             }
             query.show(name)?;
+        }
+        ["backup-all", file] | ["backup-all", file, "--json"] => {
+            crate::config_archive::run(Path::new(file), args.len() == 3)?
         }
         ["backup", name] | ["backup", name, "--json"] => {
             manage_tunnels::snapshot(&tunnels::managed(name)?, args.len() == 3)?

@@ -86,6 +86,8 @@ sudo jafar-tunnel logs iran-edge --lines 100 --follow
 
 ## پشتیبان‌گیری و بازیابی
 
+در شاخهٔ `main` با دستور `sudo jafar-tunnel backup-all /root/tunnels.tar.gz` می‌توانید [تنظیمات همهٔ تونل‌ها](docs/OPERATIONS.md#portable-configuration-backups) را در یک فایل خصوصی ذخیره کنید. این فایل توکن‌ها را دارد و رمزگذاری نشده است.
+
 در **Manage Tunnels** تونل را انتخاب کنید و وارد **Backups** شوید. در خط فرمان، مقدار کامل `id` را از فهرست پشتیبان‌ها به‌جای `BACKUP_ID` قرار دهید. ابتدا تغییرات را با `--dry-run` ببینید.
 
 </div>

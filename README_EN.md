@@ -75,6 +75,8 @@ Doctor checks local service state, the core executable, config structure and per
 
 ## Back up and restore
 
+On `main`, use `sudo jafar-tunnel backup-all /root/tunnels.tar.gz` to [save all managed configurations](docs/OPERATIONS.md#portable-configuration-backups) in one private archive. It contains tokens and is unencrypted.
+
 Select a tunnel under **Manage Tunnels → Backups** or use these commands. Replace `BACKUP_ID` with the full string ID returned by the listing. Preview changes before confirming.
 
 ```bash
