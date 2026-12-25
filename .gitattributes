@@ -1,0 +1,3 @@
+# Keep historical snapshots in Git without duplicating them in source downloads.
+/release/v[0-9]* export-ignore
+/versions/v[0-9]* export-ignore

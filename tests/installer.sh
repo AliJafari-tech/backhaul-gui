@@ -12,6 +12,7 @@ printf '#!/bin/sh\necho 0\n' > "$work/id"
 cat > "$work/curl" <<'MOCK'
 #!/bin/bash
 set -eu
+printf '%s\n' "$*" >>"$FIXTURE/requests"
 cp "$FIXTURE/$(basename "${!#}")" "${!#}"
 MOCK
 chmod +x "$work/id" "$work/curl"
@@ -29,6 +30,13 @@ for format in "$asset" "$asset.tar.gz"; do
     printf '{\n"tag_name":"v1.2.3",\n"name":"%s"\n}\n' "$format" >release.json
     sha256sum "$format" > "$format.sha256"
     bash installer
+    grep -Fq 'releases/latest' requests
+    bash installer --version v1.2.3
+    grep -Fq 'releases/tags/v1.2.3' requests
+    if bash installer --version v1.2.4 > failure.log 2>&1; then exit 1; fi
+    grep -q 'does not match' failure.log
+    if bash installer --version '../invalid' > failure.log 2>&1; then exit 1; fi
+    grep -q 'Expected --version' failure.log
     cmp jafar-tunnel bin/jafar-tunnel
     cmp jafar-tunnel bin/jafar-tunnel.previous
     echo corrupted >> "$format"

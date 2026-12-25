@@ -1,0 +1,67 @@
+# راهنمای مدیریت · Operations
+
+[فارسی](../README.md) · [English](../README_EN.md) · [Releases](RELEASING.md)
+
+<div dir="rtl">
+
+## تنظیم آدرس و انتقال
+
+با `jafar-tunnel addresses --json` آدرس‌های محلی را از iproute2 ببینید. ساخت تونل ایران و دستور `addresses --public` برای پیدا کردن IPv4 عمومی با ipify و در صورت شکست با icanhazip تماس می‌گیرند. برای ورود دستی و جلوگیری از این درخواست‌ها، برنامه را با `sudo env JFR_NO_PUBLIC_IP=1 jafar-tunnel` اجرا کنید.
+
+نشانی شنود را سرور ایران استفاده می‌کند. نشانی عمومی را کلاینت خارج استفاده می‌کند. اگر این دو متفاوت‌اند، دسترسی به پورت و نگاشت NAT را بررسی کنید. برای IPv6 همراه پورت از قالب `[2001:db8::1]:31460` استفاده کنید.
+
+چهار تنظیم آمادهٔ `eco`، `fast`، `aggressive` و `ultraspeed` در دسترس‌اند. تنظیم‌های سریع‌تر ممکن است حافظه و سوکت بیشتری مصرف کنند. برای شروع، وضعیت حافظه را قبل و بعد از تغییر مقایسه کنید.
+
+## راه‌اندازی آفلاین خارج
+
+بستهٔ کلاینت را از مسیر زیر در سرور ایران، از یک کانال خصوصی به سرور خارج منتقل کنید. مثال برای تونل `iran-edge` است. پیش از نصب، هسته را از منوی Update نصب کنید. فایل را در پوشه‌ای خصوصی باز کنید.
+
+</div>
+
+```bash
+umask 077
+mkdir kharej-client
+tar -xzf iran-edge-client.tar.gz -C kharej-client
+cd kharej-client
+sudo ./install.sh
+sudo jafar-tunnel doctor iran-edge
+```
+
+<div dir="rtl">
+
+## عیب‌یابی
+
+| نشانه | بررسی |
+| --- | --- |
+| سرویس فعال است ولی داده عبور نمی‌کند | انتقال، توکن، آدرس و پورت هر دو سمت و قانون‌های انتقال را تطبیق دهید. |
+| تعداد ری‌استارت‌ها بالا می‌رود | لاگ سرویس، پورت اشغال‌شده و مسیر گواهی و کلید TLS را بررسی کنید. |
+| بازیابی در دسترس نیست | برای تنظیمات، نقش تونل و شناسهٔ پشتیبان را بررسی کنید. برای هسته، فایل `version.previous` لازم است. |
+| آدرس عمومی تشخیص داده نمی‌شود | IPv4، IPv6 یا دامنهٔ قابل دسترس را دستی وارد کنید. |
+
+</div>
+
+## Files and services
+
+| Purpose | Location |
+| --- | --- |
+| Manager and previous manager | `/usr/local/bin/jafar-tunnel` and `/usr/local/bin/jafar-tunnel.previous` |
+| Shared core | `/opt/jafar-tunnel/bin/jafar-tunnel` |
+| Tunnel configuration | `/opt/jafar-tunnel/configs/iran-edge.toml` |
+| Service | `jafar-tunnel-iran-edge.service` |
+| Private client bundle | `/opt/jafar-tunnel/bundles/iran-edge-client.tar.gz` |
+| Private backups | `/opt/jafar-tunnel/data/tunnels/iran-edge/backups/` |
+| Core version and rollback metadata | `/opt/jafar-tunnel/version` and `/opt/jafar-tunnel/version.previous` |
+
+### Working with a live tunnel
+
+Use `start`, `stop` and `restart` to change the current service. Use `enable` and `disable` to change startup at boot. Run `sudo jafar-tunnel logs iran-edge -n 100 -f` to follow the journal. Press Ctrl+C to leave the log viewer.
+
+The default core repository is [Musixal/Backhaul](https://github.com/Musixal/Backhaul). **Update → Change repository** accepts a public GitHub URL or `OWNER/REPOSITORY`. The manager checks for compatible release assets before saving the setting. Use only a source you trust.
+
+**Backups** lists config snapshots newest first. The JSON `id` is a string to preserve precision. `current` means the file matches the current config byte for byte. `compatible` means the snapshot passed local validation and matches the current role. Check peer settings before restoring. Old setup links and offline bundles contain the credentials and endpoint from creation time.
+
+For an offline Kharej install, transfer the private client bundle listed above and follow the shell commands on this page. Install the shared core first. The bundle contains the original client config and a systemd installer.
+
+### Network privacy
+
+`addresses` lists local candidates via iproute2. The Iran wizard and `addresses --public` use ipify with icanhazip as fallback. Run `sudo env JFR_NO_PUBLIC_IP=1 jafar-tunnel` for manual entry without those lookups.

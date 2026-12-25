@@ -5,6 +5,7 @@ edition = "2021"
 description = "Jafar Tunnel — classic Linux terminal tunnel manager"
 license = "MIT"
 readme = "README.md"
+repository = "https://github.com/AliJafari-tech/backhaul-gui"
 
 [[bin]]
 name = "jafar-tunnel"

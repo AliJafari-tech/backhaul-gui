@@ -231,7 +231,7 @@ The preview module compares edits and restores before confirmation. It displays 
 
 Snapshots are regular config-<nanoseconds>.bak files under the existing private per-tunnel backup directory. Restore validates the role, prompts for confirmation, checks for concurrent edits under a directory lock and follows the editor's atomic save and restart recovery path. After a restart, the manager checks service activity after one second. No connectivity probe is implied. Local manager installation accepts a trusted binary via `quick-install.sh --local PATH`.
 
-Open design decisions for the owner include whether to publish a new tagged release, whether to introduce a separate panel or agent, and whether to support engines beyond Backhaul. Keep host-wide network changes and automatic service scheduling opt-in.
+Open design decisions for the owner include whether to introduce a separate panel or agent, and whether to support engines beyond Backhaul. Keep host-wide network changes and automatic service scheduling opt-in.
 
 
 
@@ -306,7 +306,7 @@ Do not add Windows build support as part of routine work. The script must not at
 5. [x] Implement tunnel inventory and systemd management, including safe config editing and backed-up deletion.
 6. [x] Implement user-facing update rollback and service-restart guidance.
 7. [x] Add CI checks for formatting, tests, and Linux release builds.
-8. [x] Publish tagged Jafar Tunnel releases and versioned Linux archives (through v0.6.6; continue for each release).
+8. [x] Publish tagged Jafar Tunnel releases and versioned Linux archives (see CHANGELOG.md and versions/README.md).
 
 Do not mark a feature complete until code and tests exist.
 
@@ -329,9 +329,9 @@ Implemented in this repository:
 - System-wide upstream repository setting at `/opt/jafar-tunnel/repository`; alternate repositories are validated before saving.
 - Update menu browsing does not require root, while changing the system-wide repository or installing requires root.
 - CI formatting check, tests, and release build all pass on the current main branch.
-- Versioned release build script writes Linux x86_64 `.tar.gz` packages and SHA-256 files to `release/v<version>/`, and a source-only snapshot to `versions/v<version>/source/`. Git metadata, build output, and release binaries are excluded from source snapshots. Existing version snapshots are not overwritten.
+- The release script builds and tests a Git archive of HEAD. It writes native Linux x86_64 or aarch64 packages, a source archive and SHA-256 checksums to `release/v<version>/`, plus a local snapshot under `versions/v<version>/source/`. Historical versions stay in Git and are excluded from new archives via .gitattributes. See docs/RELEASING.md.
 - GitHub tag workflow checks the tag against `Cargo.toml`, runs formatting/tests/release build, and publishes a Linux x86_64 executable plus checksum.
-- Quick Install fetches and verifies the latest release executable or archive, then installs the manager to `/usr/local/bin/jafar-tunnel` without replacing the Backhaul core at `/opt/jafar-tunnel/bin/jafar-tunnel`.
+- Quick Install fetches and verifies the latest or explicitly selected release executable or archive, then installs the manager to `/usr/local/bin/jafar-tunnel` without replacing the Backhaul core at `/opt/jafar-tunnel/bin/jafar-tunnel`.
 - Manage Tunnels discovers valid managed TOML files, shows role and systemd load/active/enabled states, and supports start/stop/restart/enable/disable plus the latest 50 journal entries.
 - Manage Tunnels provides a root-only numbered settings editor using the fields already present in each Backhaul TOML, plus optional server forwarding ports. It masks the shared token, keeps unknown fields, validates before saving, backs up before atomic replacement, restarts active services, and restores the old config if restart fails. It does not launch an external editor.
 - Manage Tunnels requires typing the exact tunnel name to delete; it backs up config and managed unit under `/opt/jafar-tunnel/data/tunnels/<name>/backups/`, disables/stops the selected unit, removes only the selected config and unit, reloads systemd and retires the archived server-side bundle. Creation, editing and deletion use the same directory lock. Failed creation removes only files successfully created by that attempt.

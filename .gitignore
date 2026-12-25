@@ -2,3 +2,7 @@
 *.swp
 *.tmp
 .DS_Store
+
+# Local packaging output. Historical snapshots already in Git stay tracked.
+/release/v*/
+/versions/v*/

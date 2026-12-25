@@ -1,0 +1,39 @@
+# تغییرات Jafar Tunnel · Changelog
+
+[دریافت نسخهٔ پایدار · Latest stable](https://github.com/AliJafari-tech/backhaul-gui/releases/latest) · [آرشیو · Archive](versions/README.md)
+
+## [0.7.0](https://github.com/AliJafari-tech/backhaul-gui/releases/tag/v0.7.0) · 2026-12-25
+
+<div dir="rtl">
+
+### مدیریت تونل از طریق SSH
+
+- وضعیت، حافظه و تعداد ری‌استارت‌های خودکار را با `status` ببینید و با `doctor` اشکال‌های محلی را پیدا کنید. خروجی JSON برای اسکریپت‌ها در دسترس است.
+- از تنظیمات نسخه بگیرید، پشتیبان‌ها را بر اساس زمان و سازگاری نقش مرور کنید و با `restore --dry-run` تغییرات را قبل از اعمال ببینید.
+- در ساخت تونل ایران آدرس محلی را انتخاب کنید. اگر IPv4 عمومی با آدرس‌های محلی تفاوت داشته باشد، برنامه دربارهٔ NAT هشدار می‌دهد.
+- بازگردانی هسته از منوی Update با بررسی SHA-256 و معماری فایل امکان‌پذیر است. پشتیبان‌های قدیمی فاقد `version.previous` قابل تأیید نیستند.
+- در صورت شکست ساخت تونل، فایل‌های موجود حفظ می‌شوند. هنگام حذف تونل ایران، بستهٔ کلاینت هم بایگانی می‌شود.
+
+**ارتقا از ۰٫۵٫۹** — نصب‌کننده را دوباره اجرا کنید. در نصب‌های قدیمیِ `/opt/backhaul-manager`، مهاجرت پس از تأیید انجام می‌شود و ممکن است سرویس‌های فعال برای مدت کوتاهی متوقف شوند. پیش از تأیید، از تنظیمات نسخه بگیرید.
+
+</div>
+
+### English
+
+- Added SSH-friendly service commands, JSON inventory, local health checks, bounded journal queries and live logs.
+- Added private configuration backups, masked edit and restore previews, and a read-only restore check.
+- Added address selection, NAT hints and optional public IPv4 discovery.
+- Added verified core rollback and installation of a specific manager release.
+- Fixed directory locking, preserved existing files on creation failure and archived the server-side client bundle on deletion.
+
+Upgrading the manager leaves the shared core in place. Legacy directory migration requires confirmation and can briefly interrupt active services. Review [operations](docs/OPERATIONS.md) before upgrading.
+
+[Compare v0.5.9 with v0.7.0](https://github.com/AliJafari-tech/backhaul-gui/compare/v0.5.9...v0.7.0)
+
+## 0.6.0 – 0.6.6 · Archived snapshots
+
+These builds were imported into this repository as [source snapshots](versions/README.md). They include the numbered settings editor and the setup-link prompt at the start of Create Kharej. They have no matching GitHub Releases in this repository.
+
+## [0.5.9](https://github.com/AliJafari-tech/backhaul-gui/releases/tag/v0.5.9)
+
+The previous published release in this repository distributed a standalone Linux x86_64 manager and SHA-256 checksum. [Earlier releases](https://github.com/AliJafari-tech/backhaul-gui/releases) remain available.
