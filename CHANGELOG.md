@@ -4,6 +4,9 @@
 
 ## Unreleased · تغییرات منتشرنشده
 
+- ساخت مجدد لینک خارج از تنظیمات فعلی سرور ایران در منو و خط فرمان، با ذخیره در فایل خصوصی جدید.
+- Added [`export-link`](docs/OPERATIONS.md#export-a-kharej-link) and server menu option 12. Exports use the current server token and transport without printing credentials or replacing existing files.
+
 - دریافت مستقیم شناسهٔ پشتیبان جدید و پیش‌نمایش تغییرات بازیابی با خروجی JSON برای اسکریپت‌ها.
 - Added [JSON backup receipts and restore previews](docs/OPERATIONS.md#snapshot-automation). Manual snapshots now share the configuration update lock.
 

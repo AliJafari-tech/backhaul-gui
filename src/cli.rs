@@ -16,6 +16,9 @@ Usage: jafar-tunnel [COMMAND]
   status [NAME] [--json]         Show systemd state, memory and restarts
   doctor [NAME] [--json]         Check core, settings, permissions and services
   validate FILE [--json]         Check a local Backhaul TOML without installing
+  export-link NAME HOST:PORT PRESET FILE
+                                 Save a private Kharej link to a new absolute path
+                                 Presets: eco, fast, aggressive, ultraspeed
   logs NAME [options]            Read the journal for a managed tunnel
     -n, --lines N                Last 1-10000 entries (default 50)
     -f, --follow                 Follow new entries until Ctrl+C
@@ -91,6 +94,9 @@ pub fn run(args: &[&str]) -> Result<bool> {
             };
             let rows = diagnostics::inventory(name)?;
             return diagnostics::print_report(&rows, *command == "doctor", json);
+        }
+        ["export-link", name, endpoint, preset, file] => {
+            crate::create_backhaul::export::save(name, endpoint, preset, Path::new(file))?
         }
         ["logs", name, options @ ..] => {
             let query = crate::logs::Query::parse(options)?;

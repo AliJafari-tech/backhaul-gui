@@ -36,6 +36,8 @@ On each host, select **Update → Update now** to install the shared Backhaul co
 3. Once the service starts, copy the `jfr-tunnel://` link. On the second host choose **Create Kharej** and paste it at the first prompt. Finish a wrapped paste with a blank line. Press Enter at the initial prompt for manual setup.
 4. Run the checks below on both machines. Replace `iran-edge` with your tunnel name. An active service alone does not establish that the peer is reachable.
 
+Lost the link or changed the server token? On `main`, open **Manage Tunnels → Iran server → Export Kharej link** to [save a fresh setup link](docs/OPERATIONS.md#export-a-kharej-link).
+
 **Keep the link and client bundle private.** They include the shared token. Base64URL encoding provides no encryption.
 
 ```bash

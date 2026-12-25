@@ -64,6 +64,26 @@ The default core repository is [Musixal/Backhaul](https://github.com/Musixal/Bac
 
 For an offline Kharej install, transfer the private client bundle listed above and follow the shell commands on this page. Install the shared core first. The bundle contains the original client config and a systemd installer.
 
+### Export a Kharej link
+
+<div dir="rtl">
+
+**شاخهٔ اصلی پس از نسخهٔ ۰٫۷٫۰** — برای بازیابی لینک گم‌شده یا ساخت لینک پس از تغییر توکن، روی سرور ایران در **Manage Tunnels** تونل را انتخاب کنید و گزینهٔ **۱۲** را بزنید. نشانی و پورتی را بنویسید که سرور خارج به آن دسترسی دارد. اگر از NAT استفاده می‌کنید، این پورت ممکن است با پورت شنود فرق کند. سپس تنظیم آمادهٔ کلاینت و مسیر کامل یک فایل جدید در پوشهٔ خصوصی را وارد کنید.
+
+دستور زیر همین کار را انجام می‌دهد. نام تونل و آدرس نمونه را جایگزین کنید. فایل حاوی توکن است و رمزگذاری نشده. آن را از مسیر امن منتقل کنید و محتوایش را در **Create Kharej** وارد کنید. ساخت لینک توکن قبلی را باطل نمی‌کند و تنظیمات کلاینت‌های موجود را تغییر نمی‌دهد.
+
+</div>
+
+```bash
+sudo jafar-tunnel export-link iran-edge iran.example.org:31460 fast /root/iran-edge.link
+```
+
+**On main after v0.7.0.** Run on the Iran server or choose **Manage Tunnels → server → 12**. Replace the sample name and endpoint with the address reachable from Kharej, including the external port. Use `[2001:db8::1]:31460` for IPv6. Choose `eco`, `fast`, `aggressive` or `ultraspeed` for the client. Check custom settings separately.
+
+The command reads the server TOML on disk, including its explicit token and transport. It creates a new file with mode `0600` in an existing private directory. Use an absolute path. Existing files are never replaced. Export leaves services, clients and offline bundles unchanged and does not revoke earlier links.
+
+Transfer the file privately. Paste its contents into **Create Kharej** on the second host. The link contains a recoverable token. Keep it out of shell history, screenshots and logs.
+
 ### Snapshot automation
 
 <div dir="rtl">

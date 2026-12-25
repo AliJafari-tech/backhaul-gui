@@ -118,21 +118,29 @@ fn manage_one(tunnel: &Tunnel) -> Result<()> {
             "Filter logs",
             "current boot, warnings or recent entries",
         );
+        let server = tunnel.role == tunnels::TunnelRole::Server;
+        if server {
+            ui::menu_item(
+                12,
+                "Export Kharej link",
+                "save current settings to a new private file",
+            );
+        }
         ui::draw_menu_footer();
 
-        let Some(choice) = ui::prompt_choice_with_back(11)? else {
+        let Some(choice) = ui::prompt_choice_with_back(if server { 12 } else { 11 })? else {
             return Ok(());
         };
         if choice == 0 {
             return Ok(());
         }
-        if choice == 9 || choice == 10 {
-            let result = if choice == 9 {
-                snapshots_menu(tunnel)
-            } else {
-                crate::diagnostics::inventory(Some(&tunnel.name)).and_then(|rows| {
+        if matches!(choice, 9 | 10 | 12) {
+            let result = match choice {
+                9 => snapshots_menu(tunnel),
+                12 => crate::create_backhaul::export::menu(&tunnel.name),
+                _ => crate::diagnostics::inventory(Some(&tunnel.name)).and_then(|rows| {
                     crate::diagnostics::print_report(&rows, true, false).map(|_| ())
-                })
+                }),
             };
             if let Err(error) = result {
                 ui::error(&format!("{error:#}"));
