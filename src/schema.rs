@@ -46,12 +46,19 @@ pub fn check(role: TunnelRole, section: &toml::Table) -> Result<Vec<String>> {
             Some(Kind::Text) if !value.is_str() => bail!("{key} must be a string"),
             Some(Kind::Number) if !value.is_integer() => bail!("{key} must be an integer"),
             Some(Kind::Switch) if !value.is_bool() => bail!("{key} must be true or false"),
-            Some(Kind::Ports)
-                if !value
+            Some(Kind::Ports) => {
+                let ports = value
                     .as_array()
-                    .is_some_and(|ports| ports.iter().all(Value::is_str)) =>
-            {
-                bail!("server ports must be an array of strings")
+                    .context("server ports must be an array of strings")?;
+                let rules = ports
+                    .iter()
+                    .map(Value::as_str)
+                    .collect::<Option<Vec<_>>>()
+                    .context("server ports must be an array of strings")?;
+                warnings.extend(crate::forwarding::validate(
+                    rules,
+                    section.get("bind_addr").and_then(Value::as_str),
+                )?);
             }
             None if kind(other, key).is_some() => warnings.push(format!(
                 "{key} belongs to the {} role and is ignored here",

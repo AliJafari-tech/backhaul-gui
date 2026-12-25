@@ -62,6 +62,25 @@ The default core repository is [Musixal/Backhaul](https://github.com/Musixal/Bac
 
 For an offline Kharej install, transfer the private client bundle listed above and follow the shell commands on this page. Install the shared core first. The bundle contains the original client config and a systemd installer.
 
+### Forwarding rules
+
+<div dir="rtl">
+
+**شاخهٔ اصلی، پس از نسخهٔ ۰٫۷٫۰** — در ساخت تونل ایران یا ویرایش تنظیمات، قانون‌ها را با ویرگول انگلیسی جدا کنید. برنامه شمارهٔ قانون اشتباه یا پورت مشترک را مشخص می‌کند. در مرحلهٔ ساخت، می‌توانید همان ورودی را اصلاح کنید و نیازی به تکرار مراحل قبلی نیست. برای مثال، این سه قانون در فایل TOML سرور به این شکل نوشته می‌شوند.
+
+</div>
+
+```toml
+[server]
+bind_addr = "[::]:31460"
+transport = "tcp"
+ports = ["443", "4000=5000", "8000-8010=127.0.0.1:9000"]
+```
+
+This example illustrates forwarding syntax. Set a private shared token before deployment. A single port maps to itself, `4000=5000` changes the destination port, and the range directs each listener to the same target. Use `=` before a target. To restrict a single listener to a local IP, use a rule such as `127.0.0.1:8080=80`.
+
+On main after v0.7.0, `validate` rejects malformed ranges, duplicate listeners, wildcard overlaps and collisions with the server bind address within the same config. Distinct specific addresses can reuse a port. These checks do not resolve DNS names or probe live sockets. Warnings cover [Backhaul v0.7.2 listener parsing](https://github.com/Musixal/Backhaul/blob/v0.7.2/internal/server/transport/tcp.go) for mapped ports 1 and 65535, and [IPv6 forwarding destinations](https://github.com/Musixal/Backhaul/blob/v0.7.2/internal/utils/network/resolver.go). The latter limitation concerns the rule destination, independently of the server endpoint.
+
 ### Configuration checks
 
 <div dir="rtl">

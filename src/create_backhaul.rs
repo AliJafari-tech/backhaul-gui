@@ -155,22 +155,22 @@ fn run_with_import(
     let mut ports = Vec::new();
     if role == "server" {
         ui::info("Port forwarding is optional; leave blank to configure it later.");
-        let Some(input) = ui::prompt_line("Forwarding rules (optional, e.g. 443 or 4000=5000): ")?
-        else {
-            return Ok(());
-        };
-        ports = input
-            .split(',')
-            .map(str::trim)
-            .filter(|v| !v.is_empty())
-            .map(str::to_owned)
-            .collect();
-        if ports.iter().any(|v| !valid_port_rule(v)) {
-            ui::error(
-                "Forwarding rules may contain only digits, IP/address characters, and : - = . [ ]",
-            );
-            ui::wait_for_enter()?;
-            return Ok(());
+        loop {
+            let Some(input) =
+                ui::prompt_line("Forwarding rules (comma-separated, e.g. 443, 4000=5000): ")?
+            else {
+                return Ok(());
+            };
+            match crate::forwarding::input(&input, Some(&address)) {
+                Ok((rules, warnings)) => {
+                    for warning in warnings {
+                        ui::warning(&warning);
+                    }
+                    ports = rules;
+                    break;
+                }
+                Err(error) => ui::error(&error.to_string()),
+            }
         }
     }
 
@@ -965,13 +965,6 @@ fn generate_token() -> Result<String> {
     Ok(bytes.iter().map(|byte| format!("{byte:02x}")).collect())
 }
 
-fn valid_port_rule(value: &str) -> bool {
-    value
-        .bytes()
-        .all(|b| b.is_ascii_alphanumeric() || b".:=[]-".contains(&b))
-        && value.bytes().any(|b| b.is_ascii_digit())
-}
-
 fn render_config(
     role: &str,
     address: &str,
@@ -1072,7 +1065,7 @@ mod tests {
     use super::{
         compact_import_link, create_client_bundle, decode_import_link, encode_import_link,
         first_available_port, host_port, normalize_host_port, quote, render_config,
-        transport_from_name, valid_port_rule, BackhaulTransport, ImportLink, Preset,
+        transport_from_name, BackhaulTransport, ImportLink, Preset,
     };
     use flate2::read::GzDecoder;
     use std::{
@@ -1114,8 +1107,8 @@ mod tests {
             normalize_host_port("2001:db8::1:3080").as_deref(),
             Some("[2001:db8::1]:3080")
         );
-        assert!(valid_port_rule("443-600=1.1.1.1:5201"));
-        assert!(!valid_port_rule("443; reboot"));
+        assert!(crate::forwarding::validate(["443-600=1.1.1.1:5201"], None).is_ok());
+        assert!(crate::forwarding::validate(["443; reboot"], None).is_err());
         assert_eq!(quote("x\\y"), "\"x\\\\y\"");
     }
 

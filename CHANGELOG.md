@@ -4,6 +4,9 @@
 
 ## Unreleased · تغییرات منتشرنشده
 
+- بررسی پورت‌های نامعتبر، بازه‌های هم‌پوشان و تداخل با پورت شنود در تنظیمات سرور.
+- Added [forwarding rule checks](docs/OPERATIONS.md#forwarding-rules) to the wizard, editor, validator, doctor and restore flow.
+
 - اعتبارسنجی نوع تنظیمات هر نقش، خروجی JSON و امکان اصلاح مقادیر با نوع اشتباه در ویرایشگر.
 - Added role-aware Backhaul field validation, default-value warnings and `validate FILE --json`.
 - فیلتر لاگ‌ها بر اساس بوت فعلی، سطح اهمیت یا بازهٔ زمانی از منوی هر تونل و خط فرمان.

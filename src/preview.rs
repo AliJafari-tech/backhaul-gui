@@ -164,7 +164,7 @@ mod tests {
     }
     #[test]
     fn compares_forwarding_and_tls_without_showing_arbitrary_strings() {
-        let old = "[server]\nbind_addr=':443'\ntransport='wss'\ntls_key='/private/key'\ntls_cert='/cert'\nports=['443']";
+        let old = "[server]\nbind_addr=':31460'\ntransport='wss'\ntls_key='/private/key'\ntls_cert='/cert'\nports=['443']";
         let new = old
             .replace("private", "secret")
             .replace("['443']", "['8443']");

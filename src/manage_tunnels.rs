@@ -474,25 +474,17 @@ fn update_config_field(
     }
 
     let value = if key == "ports" {
-        let ports: Vec<toml::Value> = input
-            .split(',')
-            .map(str::trim)
-            .filter(|port| !port.is_empty())
-            .map(|port| toml::Value::String(port.to_owned()))
-            .collect();
-        if ports.iter().any(|port| {
-            port.as_str().is_none_or(|value| {
-                !value
-                    .bytes()
-                    .all(|byte| byte.is_ascii_alphanumeric() || b".:=[]-".contains(&byte))
-                    || !value.bytes().any(|byte| byte.is_ascii_digit())
-            })
-        }) {
-            ui::error("Forwarded ports contain an unsupported character or no port number.");
-            ui::wait_for_enter()?;
-            return Ok(false);
+        let bind = table.get("bind_addr").and_then(toml::Value::as_str);
+        match crate::forwarding::input(&input, bind) {
+            Ok((rules, _)) => {
+                toml::Value::Array(rules.into_iter().map(toml::Value::String).collect())
+            }
+            Err(error) => {
+                ui::error(&error.to_string());
+                ui::wait_for_enter()?;
+                return Ok(false);
+            }
         }
-        toml::Value::Array(ports)
     } else {
         match crate::schema::scalar(role, key, &old_value, &input) {
             Ok(value) => value,

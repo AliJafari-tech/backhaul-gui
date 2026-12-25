@@ -124,3 +124,29 @@ fn validation_json_distinguishes_warnings_from_errors_without_leaking_input() {
         }
     }
 }
+
+#[test]
+fn checks_server_forwarding_before_install_and_omits_raw_mappings() {
+    let file = tempfile::NamedTempFile::new().unwrap();
+    let path = file.path().to_str().unwrap();
+    for (rules, expected) in [
+        ("'443','8000-8100=9000','127.0.0.1:808=8080'", None),
+        ("'8080','8070-8090'", Some("overlap")),
+        ("'31000-32000'", Some("server listen port")),
+        ("'443=private-secret:0'", Some("rule 1")),
+        ("'443',42", Some("array of strings")),
+    ] {
+        let text = format!("[server]\nbind_addr='[::]:31460'\ntransport='tcp'\nports=[{rules}]\n");
+        fs::write(path, &text).unwrap();
+        let result = cli(&["validate", path, "--json"]);
+        let json: serde_json::Value = serde_json::from_slice(&result.stdout).unwrap();
+        assert_eq!(json["valid"], expected.is_none());
+        assert_eq!(result.status.success(), expected.is_none());
+        if let Some(reason) = expected {
+            assert!(json["error"].as_str().unwrap().contains(reason));
+        }
+        assert!(!json.to_string().contains("private-secret"));
+        assert!(!String::from_utf8_lossy(&result.stderr).contains("private-secret"));
+        assert_eq!(fs::read_to_string(path).unwrap(), text);
+    }
+}
