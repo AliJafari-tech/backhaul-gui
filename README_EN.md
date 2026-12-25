@@ -18,7 +18,7 @@ Run multiple tunnels with a single [Backhaul](https://github.com/Musixal/Backhau
 
 ## Install on both hosts
 
-The installer targets Linux x86_64 and requires curl, tar and sha256sum. It downloads the latest stable manager and checks its SHA-256 checksum.
+The installer targets Linux x86_64 and requires curl, tar, sha256sum, flock and cmp. It downloads the latest stable manager and checks its SHA-256 checksum.
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/AliJafari-tech/backhaul-gui/main/quick-install.sh -o quick-install.sh
@@ -26,6 +26,8 @@ sudo bash quick-install.sh
 jafar-tunnel --version
 sudo jafar-tunnel
 ```
+
+After upgrading with the installer from `main`, use `sudo bash quick-install.sh --rollback` to [restore the previous manager offline](docs/RELEASING.md#manager-rollback). The core and services stay unchanged.
 
 On each host, select **Update → Update now** to install the shared Backhaul core. Run the installer again to upgrade the manager. See [Builds and releases](docs/RELEASING.md) to pin a version, verify a download or build from source.
 

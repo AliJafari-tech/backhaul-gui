@@ -61,6 +61,25 @@ To build the current main branch from outside a checkout, run the following comm
 curl -fsSL https://raw.githubusercontent.com/AliJafari-tech/backhaul-gui/main/quick-build.sh | bash
 ```
 
+### Manager rollback
+
+<div dir="rtl">
+
+نصب‌کنندهٔ شاخهٔ `main` هنگام جایگزینی مدیر، نسخهٔ قبلی و مقدار SHA-256 آن را نگه می‌دارد. پس از یک ارتقا، با همان اسکریپت ذخیره‌شده می‌توانید بدون اینترنت به نسخهٔ قبلی برگردید. اجرای دوباره، دو نسخه را دوباره جابه‌جا می‌کند. نصب مجدد فایل یکسان نسخهٔ پشتیبان را حفظ می‌کند.
+
+اگر پشتیبان یا فایل بررسی آن موجود نیست، از روش نصب نسخهٔ مشخص استفاده کنید. اسکریپت قدیمی تگ `v0.7.0` این گزینه را ندارد. برای بازگرداندن هستهٔ مشترک از منوی **Update → Roll back core** استفاده کنید.
+
+</div>
+
+```bash
+sudo bash quick-install.sh --rollback
+jafar-tunnel --version
+```
+
+Use a saved copy of the installer from `main` for both the upgrade and rollback. The tagged v0.7.0 script predates this option. After a distinct upgrade, the installer keeps the outgoing executable as `/usr/local/bin/jafar-tunnel.previous` with a sibling `.sha256` file. Reinstalling identical bytes preserves that pair.
+
+Rollback checks the staged backup against the local checksum before replacing the manager. It makes no network requests and leaves the Backhaul binary, configs and services alone. Running it again swaps the builds back when both are present. If the backup or checksum is missing or damaged, install a trusted pinned release instead. The local checksum detects accidental damage and cannot authenticate a file if both it and its checksum were replaced.
+
 ### Maintainer checklist
 
 1. Set the manager version in `Cargo.toml`, refresh `Cargo.lock`, and update the changelog, version index and bilingual guides. Use a new version for every public release.

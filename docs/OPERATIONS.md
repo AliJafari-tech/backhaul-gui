@@ -47,6 +47,7 @@ sudo jafar-tunnel doctor iran-edge
 | Purpose | Location |
 | --- | --- |
 | Manager and previous manager | `/usr/local/bin/jafar-tunnel` and `/usr/local/bin/jafar-tunnel.previous` |
+| Manager rollback checksum (installer from main) | `/usr/local/bin/jafar-tunnel.previous.sha256` · [offline rollback](RELEASING.md#manager-rollback) |
 | Shared core | `/opt/jafar-tunnel/bin/jafar-tunnel` |
 | Tunnel configuration | `/opt/jafar-tunnel/configs/iran-edge.toml` |
 | Service | `jafar-tunnel-iran-edge.service` |
