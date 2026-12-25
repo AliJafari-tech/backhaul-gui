@@ -7,6 +7,9 @@
 - اعتبارسنجی پیش از راه‌اندازی و فعال‌سازی در بوت، بررسی نتیجهٔ عملیات سرویس در منو و خط فرمان و خروجی JSON برای اسکریپت‌ها.
 - Added [verified service actions](docs/OPERATIONS.md#verified-service-actions) with JSON results and locking against concurrent configuration changes.
 
+- بررسی آفلاین نسخه و معماری هسته و سلامت نسخهٔ پشتیبان پیش از درخواست تأیید بازگشت.
+- Added [`core-status`](docs/OPERATIONS.md#offline-core-status) and preflight checks for the previous Backhaul binary before rollback confirmation.
+
 - بازگشت آفلاین به نسخهٔ قبلی مدیر با بررسی SHA-256 و حفظ پشتیبان هنگام نصب تکراری همان فایل.
 - Added [manager rollback](docs/RELEASING.md#manager-rollback) to the installer on main, with directory locking and recovery if a replacement fails.
 

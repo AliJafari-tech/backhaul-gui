@@ -59,6 +59,7 @@ sudo jafar-tunnel logs iran-edge --lines 100 --follow
 | List local addresses | `jafar-tunnel addresses --json` |
 | [Suggest a server port](docs/OPERATIONS.md#server-port-selection) (currently on `main` only) | `sudo jafar-tunnel suggest-port udp --json` |
 | Inspect state, memory and automatic restarts | `sudo jafar-tunnel status iran-edge --json` |
+| [Check the core and rollback copy](docs/OPERATIONS.md#offline-core-status) (currently on `main`) | `sudo jafar-tunnel core-status --json` |
 | Check all tunnels | `sudo jafar-tunnel doctor --json` |
 | Validate a local file | `jafar-tunnel validate ./client.toml` |
 | [Compare both peers offline](docs/OPERATIONS.md#offline-peer-checks) (currently on `main`) | `jafar-tunnel check-pair server.toml client.toml` |
@@ -67,7 +68,7 @@ sudo jafar-tunnel logs iran-edge --lines 100 --follow
 
 On `main`, the menu and CLI verify service actions against systemd. Add `--json` to a service command for a [machine-readable result](docs/OPERATIONS.md#verified-service-actions).
 
-Doctor checks local service state, the core executable, config structure and permissions, token presence and TLS files. Exit codes are `0` for success, `1` for command errors and `2` for findings from `doctor` or `check-pair`. JSON reports omit tokens. Review endpoints and raw log entries before sharing.
+Doctor checks local service state, the core executable, config structure and permissions, token presence and TLS files. Exit codes are `0` for success, `1` for command errors and `2` for findings from `doctor`, `core-status` or `check-pair`. JSON reports omit tokens. Review endpoints and raw log entries before sharing.
 
 ## Back up and restore
 

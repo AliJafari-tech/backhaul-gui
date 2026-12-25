@@ -1,3 +1,5 @@
+pub mod core_status;
+
 use anyhow::{bail, Context, Result};
 use flate2::read::GzDecoder;
 use serde::Deserialize;
@@ -438,6 +440,9 @@ fn validate_linux_elf(path: &Path, architecture: &str) -> Result<()> {
     if &header[0..4] != b"\x7fELF" {
         bail!("Extracted backhaul file is not a Linux ELF executable");
     }
+    if header[4] != 2 {
+        bail!("Expected a 64-bit ELF executable");
+    }
     if header[5] != 1 {
         bail!("Only little-endian Linux ELF executables are supported");
     }
@@ -473,8 +478,15 @@ pub fn previous_core(root: &Path) -> Result<Backup> {
     if !metadata.is_file() || metadata.len() > MAX_BINARY_SIZE {
         bail!("Invalid previous core file");
     }
-    let record = fs::read_to_string(root.join("version.previous"))
-        .context("Missing backup metadata. Older backups cannot be verified")?;
+    let record_path = root.join("version.previous");
+    let metadata = record_path
+        .symlink_metadata()
+        .context("Missing backup metadata")?;
+    if !metadata.is_file() || metadata.len() > 4096 {
+        bail!("Invalid backup metadata file");
+    }
+    let record = fs::read_to_string(record_path)
+        .context("Cannot read backup metadata. Check root access")?;
     let mut lines = record.lines();
     let digest = validate_sha256(lines.next().unwrap_or_default())?;
     let version = lines.next().unwrap_or_default();
@@ -483,13 +495,27 @@ pub fn previous_core(root: &Path) -> Result<Backup> {
         bail!("Invalid backup version metadata");
     }
     if !repository.is_empty() {
-        Repository::parse(repository)?;
+        Repository::parse(repository).context("Invalid backup repository metadata")?;
     }
     Ok(Backup {
         version: version.into(),
         repository: repository.into(),
         digest,
     })
+}
+
+fn verify_backup_binary(path: &Path, backup: &Backup) -> Result<()> {
+    validate_linux_elf(path, system::architecture())?;
+    if sha256_file(path)? != backup.digest {
+        bail!("Previous core checksum mismatch");
+    }
+    Ok(())
+}
+
+pub fn verified_previous(root: &Path) -> Result<Backup> {
+    let backup = previous_core(root)?;
+    verify_backup_binary(&root.join("bin/jafar-tunnel.previous"), &backup)?;
+    Ok(backup)
 }
 
 pub fn restore_core(root: &Path, backup: &Backup) -> Result<()> {
@@ -540,10 +566,7 @@ fn install_binary_atomically(
     staged_binary.as_file().sync_all()?;
 
     if let Some(expected) = restore {
-        validate_linux_elf(staged_binary.path(), system::architecture())?;
-        if sha256_file(staged_binary.path())? != expected.digest {
-            bail!("Previous core checksum mismatch");
-        }
+        verify_backup_binary(staged_binary.path(), expected)?;
     }
 
     let mut staged_version = NamedTempFile::new_in(install_dir)
@@ -710,7 +733,7 @@ mod tests {
 mod rollback_tests {
     use super::*;
 
-    fn install(root: &Path, tag: &str, repo: &str) -> Result<()> {
+    pub(super) fn install(root: &Path, tag: &str, repo: &str) -> Result<()> {
         let path = root.join("download");
         let mut bytes = vec![0u8; 20];
         bytes[..6].copy_from_slice(b"\x7fELF\x02\x01");

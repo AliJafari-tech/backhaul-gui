@@ -122,6 +122,24 @@ sudo jafar-tunnel restore iran-edge BACKUP_ID --dry-run --json
 
 The preview reports the target role, transport, endpoint, warnings and redacted changes. `changed` compares file bytes, so formatting alone counts. Identical files return `changed: false` and an empty `changes` array. The preview does not contact systemd or write files. An invalid ID or incompatible backup returns exit code 1 with an error on stderr. Actual restoration still requires interactive confirmation.
 
+### Offline core status
+
+<div dir="rtl">
+
+**شاخهٔ اصلی پس از نسخهٔ ۰٫۷٫۰** — برای بررسی فایل هستهٔ Backhaul روی دیسک و امکان بازگشت به نسخهٔ قبلی، دستور زیر را اجرا کنید. بررسی به اینترنت نیاز ندارد و سرویس‌ها را تغییر نمی‌دهد. برای خواندن اطلاعات خصوصی پشتیبان از دسترسی ریشه استفاده کنید.
+
+اگر اولین نصب است، مقدار `rollback_ready` برابر `false` طبیعی است. اگر پشتیبان وجود دارد ولی تأیید نمی‌شود، علت را در `issues` بخوانید. مقدار `sha256` از فایل فعلی روی دیسک محاسبه می‌شود. سرویس‌هایی که پیش از ارتقا اجرا شده‌اند ممکن است هنوز از نسخهٔ قدیمی استفاده کنند.
+
+</div>
+
+```bash
+sudo jafar-tunnel core-status --json
+```
+
+**On main after v0.7.0.** Omit `--json` for text. This command checks the shared Backhaul core on disk without executing it, contacting GitHub or restarting tunnels. It reads recorded release and repository information, checks file permissions and the ELF architecture, and computes the installed file’s SHA-256. The digest is a local measurement. It does not authenticate the installed binary or identify the version loaded by running services.
+
+`rollback_ready` is true when the previous core has valid metadata, a compatible ELF header and a matching local checksum. With no backup, a healthy first installation returns 0. Missing or damaged files, unreadable backup metadata and other findings return 2. A lock conflict returns 1. Use **Update → Roll back core** to review and confirm a restore. Manager rollback is a [separate installer operation](RELEASING.md#manager-rollback).
+
 ### Offline peer checks
 
 <div dir="rtl">

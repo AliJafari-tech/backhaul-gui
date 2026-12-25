@@ -15,6 +15,7 @@ Usage: jafar-tunnel [COMMAND]
   list [--json]                  List managed tunnels
   status [NAME] [--json]         Show systemd state, memory and restarts
   doctor [NAME] [--json]         Check core, settings, permissions and services
+  core-status [--json]           Check installed Backhaul and rollback offline
   validate FILE [--json]         Check a local Backhaul TOML without installing
   check-pair SERVER CLIENT [--json]  Compare server and client TOML offline
   check-pair SERVER --link FILE [--json]  Check an exported link against server TOML
@@ -37,7 +38,7 @@ Usage: jafar-tunnel [COMMAND]
   --version                      Print manager version
   --help                         Show this help
 
-Exit codes: 0 success, 1 command error, 2 doctor or check-pair found issues.";
+Exit codes: 0 success, 1 command error, 2 diagnostic findings.";
 
 pub fn run(args: &[&str]) -> Result<bool> {
     match args {
@@ -55,6 +56,9 @@ pub fn run(args: &[&str]) -> Result<bool> {
             } else {
                 println!("{port}");
             }
+        }
+        ["core-status"] | ["core-status", "--json"] => {
+            return crate::github::core_status::run(args.len() == 2)
         }
         ["addresses"] => crate::addresses::display(false, false)?,
         ["addresses", "--json"] => crate::addresses::display(false, true)?,

@@ -243,7 +243,7 @@ fn rollback() -> Result<()> {
         anyhow::bail!("Run Jafar Tunnel as root to restore the previous core");
     }
     let root = std::path::Path::new(config::INSTALL_DIR);
-    let backup = github::previous_core(root)?;
+    let backup = github::verified_previous(root)?;
     println!("Installed: {}", config::installed_version());
     println!("Previous:  {}", backup.version);
     if !backup.repository.is_empty() {

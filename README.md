@@ -70,6 +70,7 @@ sudo jafar-tunnel logs iran-edge --lines 100 --follow
 | دیدن آدرس‌های محلی | `jafar-tunnel addresses --json` |
 | [پیشنهاد پورت سرور](docs/OPERATIONS.md#server-port-selection) (فعلاً فقط روی `main`) | `sudo jafar-tunnel suggest-port udp --json` |
 | وضعیت، حافظه و ری‌استارت‌های خودکار | `sudo jafar-tunnel status iran-edge --json` |
+| [بررسی هسته و امکان بازگشت](docs/OPERATIONS.md#offline-core-status) (فعلاً روی `main`) | `sudo jafar-tunnel core-status --json` |
 | بررسی همهٔ تونل‌ها | `sudo jafar-tunnel doctor --json` |
 | بررسی فایل بدون نصب | `jafar-tunnel validate ./client.toml` |
 | [تطبیق دو سمت تونل](docs/OPERATIONS.md#offline-peer-checks) (فعلاً روی `main`) | `jafar-tunnel check-pair server.toml client.toml` |
