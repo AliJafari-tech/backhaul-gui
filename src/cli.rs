@@ -16,6 +16,7 @@ Usage: jafar-tunnel [COMMAND]
   status [NAME] [--json]         Show systemd state, memory and restarts
   doctor [NAME] [--json]         Check core, settings, permissions and services
   validate FILE [--json]         Check a local Backhaul TOML without installing
+  inspect-link FILE [--json]     Check a private setup file without installing
   export-link NAME HOST:PORT PRESET FILE
                                  Save a private Kharej link to a new absolute path
                                  Presets: eco, fast, aggressive, ultraspeed
@@ -94,6 +95,9 @@ pub fn run(args: &[&str]) -> Result<bool> {
             };
             let rows = diagnostics::inventory(name)?;
             return diagnostics::print_report(&rows, *command == "doctor", json);
+        }
+        ["inspect-link", file] | ["inspect-link", file, "--json"] => {
+            crate::create_backhaul::link_file::inspect(Path::new(file), args.len() == 3)?
         }
         ["export-link", name, endpoint, preset, file] => {
             crate::create_backhaul::export::save(name, endpoint, preset, Path::new(file))?

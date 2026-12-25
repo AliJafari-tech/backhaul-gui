@@ -84,6 +84,26 @@ The command reads the server TOML on disk, including its explicit token and tran
 
 Transfer the file privately. Paste its contents into **Create Kharej** on the second host. The link contains a recoverable token. Keep it out of shell history, screenshots and logs.
 
+### Inspect and import a link file
+
+<div dir="rtl">
+
+**شاخهٔ اصلی پس از نسخهٔ ۰٫۷٫۰** — روی سرور خارج، فایل لینک را در پوشه‌ای خصوصی با دسترسی `0600` نگه دارید. دستور زیر نام تونل، مقصد، نوع انتقال و تنظیم آمادهٔ کلاینت را بررسی می‌کند. توکن نمایش داده نمی‌شود. نتیجهٔ موفق به معنی تأیید هویت فرستنده یا برقراری اتصال نیست.
+
+در **Create Kharej** عدد **۳** و سپس مسیر فایل را وارد کنید. پیش از تأیید نصب، نام تونل و مقصد را با اطلاعات سرور ایران تطبیق دهید. فایل پس از نصب باقی می‌ماند.
+
+</div>
+
+```bash
+sudo jafar-tunnel inspect-link /root/iran-edge.link --json
+```
+
+**On main after v0.7.0.** Supply the file path only. Inspection requires read access and works offline without systemd or the core. It accepts a single UTF-8 link, including wrapped output, up to 64 KiB with a maximum encoded payload of 16,384 characters. The file must be regular, with no group or other permissions. Symlinks are rejected.
+
+Success returns `valid`, `version`, `name`, `endpoint`, `transport` and `preset`. Invalid input returns `valid: false`, an error and exit code 1. Omit `--json` for text. Inspection checks the format only. Verify the source and endpoint before installing.
+
+To install, run `sudo jafar-tunnel`, select **Create Kharej → 3. Private link file**, enter the path and review the confirmation. The original file stays in place. Keep it private.
+
 ### Snapshot automation
 
 <div dir="rtl">

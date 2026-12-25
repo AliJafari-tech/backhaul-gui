@@ -150,3 +150,70 @@ fn checks_server_forwarding_before_install_and_omits_raw_mappings() {
         assert_eq!(fs::read_to_string(path).unwrap(), text);
     }
 }
+
+#[test]
+fn inspects_private_link_files_without_printing_credentials() {
+    use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
+    let file = tempfile::NamedTempFile::new().unwrap();
+    let path = file.path().to_str().unwrap();
+    let payload = serde_json::json!({"version":1,"name":"edge","remote_addr":"[2001:db8::1]:443","transport":"wss","token":"very-secret","preset":"fast"});
+    for (field, replacement) in [
+        ("version", serde_json::json!(1)),
+        ("version", serde_json::json!("very-secret")),
+        ("token", serde_json::json!("very-secret\u{0}")),
+        ("token", serde_json::json!(" ")),
+        ("name", serde_json::json!("../very-secret")),
+    ] {
+        let mut data = payload.clone();
+        data[field] = replacement;
+        let encoded = URL_SAFE_NO_PAD.encode(data.to_string());
+        let text = format!("│jfr-tunnel://{}│\n│{}│\n", &encoded[..20], &encoded[20..]);
+        fs::write(path, &text).unwrap();
+        let valid = data == payload;
+        for args in [
+            vec!["inspect-link", path],
+            vec!["inspect-link", path, "--json"],
+        ] {
+            let out = cli(&args);
+            assert_eq!(out.status.code(), Some(if valid { 0 } else { 1 }));
+            for stream in [&out.stdout, &out.stderr] {
+                let output = String::from_utf8_lossy(stream);
+                assert!(
+                    !output.contains("very-secret")
+                        && !output.contains("jfr-tunnel://")
+                        && !output.contains(&encoded)
+                );
+            }
+            if args.len() == 3 {
+                let result: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+                assert_eq!(result["valid"], valid);
+                if valid {
+                    assert_eq!(result["endpoint"], "[2001:db8::1]:443");
+                    assert!(result.get("token").is_none());
+                }
+            }
+        }
+        assert_eq!(fs::read_to_string(path).unwrap(), text);
+    }
+}
+
+#[test]
+fn rejects_public_oversize_and_non_regular_setup_files() {
+    use std::os::unix::fs::{symlink, PermissionsExt};
+    let dir = tempfile::tempdir().unwrap();
+    let file = tempfile::NamedTempFile::new_in(dir.path()).unwrap();
+    let alias = dir.path().join("alias");
+    symlink(file.path(), &alias).unwrap();
+    let reject = |path: &std::path::Path, reason: &str| {
+        let out = cli(&["inspect-link", path.to_str().unwrap(), "--json"]);
+        assert_eq!(out.status.code(), Some(1));
+        let report: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+        assert!(report["error"].as_str().unwrap().contains(reason));
+    };
+    reject(&alias, "symbolic link");
+    reject(dir.path(), "regular");
+    fs::write(file.path(), vec![b' '; 65537]).unwrap();
+    reject(file.path(), "64 KiB");
+    fs::set_permissions(file.path(), fs::Permissions::from_mode(0o644)).unwrap();
+    reject(file.path(), "0600");
+}

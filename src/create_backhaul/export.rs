@@ -1,7 +1,6 @@
 //! Rebuild a Kharej link from the current Iran TOML without exposing it in command output.
 use super::{
-    decode_import_link, encode_import_link, normalize_host_port, prompt_preset, write_new,
-    ImportLink, Preset,
+    encode_import_link, normalize_host_port, prompt_preset, write_new, ImportLink, Preset,
 };
 use crate::{
     system,
@@ -96,8 +95,6 @@ fn export(tunnel: &Tunnel, endpoint: &str, preset: &str, file: &Path) -> Result<
         token: token.to_owned(),
         preset: preset.to_owned(),
     })?;
-    // Keep exports within the exact limits enforced by the receiving wizard.
-    decode_import_link(&link)?;
     write_new(file, format!("{link}\n").as_bytes(), 0o600)
         .context("Could not save link. Choose a new file in an existing private directory")
 }
@@ -105,6 +102,7 @@ fn export(tunnel: &Tunnel, endpoint: &str, preset: &str, file: &Path) -> Result<
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::create_backhaul::decode_import_link;
     use std::os::unix::fs::{symlink, PermissionsExt};
 
     fn server(dir: &Path) -> Result<Tunnel> {

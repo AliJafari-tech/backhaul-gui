@@ -1,4 +1,5 @@
 pub mod export;
+pub mod link_file;
 
 use anyhow::{Context, Result};
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
@@ -580,14 +581,31 @@ fn prompt_import_link() -> Result<Option<ImportLink>> {
         "Manual setup",
         "press Enter to configure this Kharej tunnel by hand",
     );
+    ui::menu_item(
+        3,
+        "Private link file",
+        "read a local setup file without pasting the token",
+    );
     loop {
         let Some(input) =
-            ui::prompt_line("Paste Iran setup link, or press Enter for manual setup: ")?
+            ui::prompt_line("Paste link, type 3 for a file, or press Enter for manual setup: ")?
         else {
             return Ok(None);
         };
         if input.is_empty() || input == "2" {
             return Ok(None);
+        }
+        if input == "3" {
+            let Some(path) = ui::prompt_line("Private setup file (Enter to go back): ")? else {
+                return Ok(None);
+            };
+            if !path.is_empty() {
+                match link_file::read(Path::new(&path)) {
+                    Ok(link) => return Ok(Some(link)),
+                    Err(error) => ui::error(&error.to_string()),
+                }
+            }
+            continue;
         }
         let input = if input == "1" {
             let Some(pasted) = ui::prompt_line("Paste Iran setup link: ")? else {
@@ -651,10 +669,10 @@ fn compact_import_link(value: &str) -> String {
 
 fn encode_import_link(link: &ImportLink) -> Result<String> {
     let payload = serde_json::to_vec(link)?;
-    Ok(format!(
-        "{IMPORT_LINK_PREFIX}{}",
-        URL_SAFE_NO_PAD.encode(payload)
-    ))
+    let encoded = format!("{IMPORT_LINK_PREFIX}{}", URL_SAFE_NO_PAD.encode(payload));
+    // Both first-time creation and re-export must meet the receiving wizard's limits.
+    decode_import_link(&encoded)?;
+    Ok(encoded)
 }
 
 fn decode_import_link(value: &str) -> Result<ImportLink> {
@@ -663,8 +681,11 @@ fn decode_import_link(value: &str) -> Result<ImportLink> {
         .strip_prefix(IMPORT_LINK_PREFIX)
         .context("expected jfr-tunnel:// prefix")?;
     anyhow::ensure!(encoded.len() <= 16_384, "link is too long");
-    let payload = URL_SAFE_NO_PAD.decode(encoded)?;
-    let link: ImportLink = serde_json::from_slice(&payload)?;
+    let payload = URL_SAFE_NO_PAD
+        .decode(encoded)
+        .map_err(|_| anyhow::anyhow!("invalid setup link encoding"))?;
+    let link: ImportLink = serde_json::from_slice(&payload)
+        .map_err(|_| anyhow::anyhow!("invalid setup link payload"))?;
     anyhow::ensure!(link.version == 1, "unsupported link version");
     anyhow::ensure!(
         systemd::service_name(&link.name).is_ok(),
@@ -679,7 +700,10 @@ fn decode_import_link(value: &str) -> Result<ImportLink> {
         "unsupported transport"
     );
     anyhow::ensure!(Preset::parse(&link.preset).is_some(), "unsupported preset");
-    anyhow::ensure!(!link.token.is_empty(), "missing authentication token");
+    anyhow::ensure!(
+        !link.token.trim().is_empty() && !link.token.chars().any(char::is_control),
+        "missing or invalid authentication token"
+    );
     Ok(link)
 }
 

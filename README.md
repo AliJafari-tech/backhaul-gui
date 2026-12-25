@@ -44,6 +44,8 @@ sudo jafar-tunnel
 
 اگر لینک را گم کرده‌اید یا توکن سرور عوض شده، در شاخهٔ `main` از **Manage Tunnels → سرور ایران → Export Kharej link** یک [فایل لینک جدید](docs/OPERATIONS.md#export-a-kharej-link) بسازید.
 
+روی سرور خارج با نسخهٔ `main`، [فایل لینک را بررسی کنید](docs/OPERATIONS.md#inspect-and-import-a-link-file) و در **Create Kharej → ۳** مسیر فایل را بدهید تا نیازی به کپی توکن در ترمینال نباشد.
+
 **لینک و بستهٔ کلاینت محرمانه‌اند.** هر دو توکن مشترک را دارند. لینک با Base64URL کدگذاری شده و رمزگذاری نشده است. آن‌ها را در گزارش خطا منتشر نکنید.
 
 </div>

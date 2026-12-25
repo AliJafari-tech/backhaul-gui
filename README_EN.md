@@ -38,6 +38,8 @@ On each host, select **Update → Update now** to install the shared Backhaul co
 
 Lost the link or changed the server token? On `main`, open **Manage Tunnels → Iran server → Export Kharej link** to [save a fresh setup link](docs/OPERATIONS.md#export-a-kharej-link).
 
+On the Kharej host running `main`, [inspect the file](docs/OPERATIONS.md#inspect-and-import-a-link-file) and choose **Create Kharej → 3** to enter its path without pasting credentials.
+
 **Keep the link and client bundle private.** They include the shared token. Base64URL encoding provides no encryption.
 
 ```bash

@@ -4,6 +4,9 @@
 
 ## Unreleased · تغییرات منتشرنشده
 
+- بررسی فایل خصوصی لینک با `inspect-link` و ورود مستقیم از فایل در گزینهٔ ۳ ساخت تونل خارج، بدون نمایش توکن.
+- Added [private link inspection and import](docs/OPERATIONS.md#inspect-and-import-a-link-file), including JSON summaries and redacted errors for malformed payloads.
+
 - ساخت مجدد لینک خارج از تنظیمات فعلی سرور ایران در منو و خط فرمان، با ذخیره در فایل خصوصی جدید.
 - Added [`export-link`](docs/OPERATIONS.md#export-a-kharej-link) and server menu option 12. Exports use the current server token and transport without printing credentials or replacing existing files.
 
